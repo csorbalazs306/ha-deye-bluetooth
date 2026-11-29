@@ -385,6 +385,12 @@ SELECTS: dict[str, dict[int, str]] = {
         )
     },
 }
+# selects that own only some bits of their register: the shown option is (raw & mask), a write keeps the other bits.
+# A program's charge register: bit 0 grid, bit 1 generator; firmware sets other bits (4 seen on a SUN-8K-SG05LP1).
+SELECT_MASKS = {f"program_{i}_charge": 0x03 for i in range(1, 7)}
+# selects with an enable bit: with it clear the option is "disabled" whatever the other bits say, and choosing
+# "disabled" clears only that bit.  Time of Use: bit 0 = enabled, bits 1-7 = Monday to Sunday.
+SELECT_ENABLE = {"time_of_use": 0x01}
 TIMES = [f"program_{i}_time" for i in range(1, 7)]
 ON_OFF_SWITCHES = ["solar_sell"]
 
@@ -518,6 +524,8 @@ class RegisterMap:
     relay_mask: int  # the bits of relay_reg that say the grid relay is closed
     phases: int  # the grid phases the summary sensors show
     verified: bool  # checked on a real logger
+    # the summary sensors' registers where they are not the key of the same name: summary key -> map key
+    summary_keys: dict[str, str] = field(default_factory=dict)
     times: list[str] = field(default_factory=lambda: list(TIMES))
     on_off_switches: list[str] = field(default_factory=lambda: list(ON_OFF_SWITCHES))
     by_key: dict[str, Value] = field(init=False)
@@ -552,6 +560,9 @@ THREE_PHASE = RegisterMap(
 # The single-phase hybrid map (SUN-*K-SG0*LP1): the addresses, scales and texts of ha-solarman's deye_hybrid
 # (Deye MODBUS RTU V118).  L2 is the second leg of the split-phase (US) models; 0 elsewhere.  The keys are the
 # 3-phase map's where the meaning is the same, so the summary sensors and the controls keep their ids.
+# 160/161 and 167/168 are the inverter's own GRID terminal (its internal CT), not the grid connection: 0 while the
+# house runs from the grid past the inverter, minus the inverter's output while it feeds back (issue 13).  The grid
+# connection is 169 (the total) and the external CT (162, 170-172).
 _1P_LIVE: list[tuple[int, int]] = [
     (160, 16),  # grid, external CT and inverter currents, generator power, grid / CT / inverter powers
     (176, 15),  # load powers and currents, generator voltage, battery temperature, voltage, SoC, PV1-4 power,
@@ -603,8 +614,8 @@ _1P_VALUES: list[Value] = [
     # grid port (internal CTs): import > 0, export < 0
     *_phases("grid_voltage", "Grid voltage", 150, "V", 0.1, phases=2),
     Value("grid_voltage", "Grid voltage", 152, "V", 0.1),
-    *_phases("grid_current", "Grid current", 160, "A", 0.01, True, phases=2),
-    *_phases("grid_power", "Grid power", 167, "W", signed=True, phases=2),
+    *_phases("grid_port_current", "Grid port current", 160, "A", 0.01, True, phases=2),
+    *_phases("grid_port_power", "Grid port power", 167, "W", signed=True, phases=2),
     Value("grid_power", "Grid power", 169, "W", signed=True),
     Value("grid_frequency", "Grid frequency", 79, "Hz", 0.01),
     *_phases("external_ct_current", "External CT current", 162, "A", 0.01, True, phases=2),
@@ -737,6 +748,8 @@ SINGLE_PHASE = RegisterMap(
     state=Value("state", "State", 59, options=STATES), alarm_regs=range(101, 107),
     relay_reg=194, relay_mask=0xFFFF,  # 194 is the grid relay as a whole: non-zero = closed
     phases=1, verified=False,
+    # one phase: phase A is the grid connection, the total and the external CT
+    summary_keys={"grid_power_l1": "grid_power", "grid_current_l1": "external_ct_current_l1"},
 )
 SINGLE_PHASE_TYPES = {3, 0x300}
 

@@ -61,6 +61,7 @@ def summary_sensors(m: r.RegisterMap) -> list[SummarySensor]:
         scale: float = 1.0, live: bool = False,
     ) -> SummarySensor:
         """A row for one register: its unit and classes are the register's, unless given (kW, a battery, no class)."""
+        key = m.summary_keys.get(key, key)
         unit = m.by_key[key].unit if unit is None else unit
         classes = UNIT_CLASSES.get(unit, _DEFAULT_CLASSES) if classes is None else classes
         return SummarySensor(object_id, name, _key(m, key, scale), unit, classes, live, key)

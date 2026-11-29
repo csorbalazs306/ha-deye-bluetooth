@@ -7,6 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import DeyeCoordinator
+from . import registers as r
 from .entity import ControlEntity
 
 
@@ -23,10 +24,21 @@ class SettingSelect(ControlEntity, SelectEntity):
         self._by_raw = options
         self._by_text = {text: raw for raw, text in options.items()}
         self._attr_options = list(options.values())
+        self._mask = r.SELECT_MASKS.get(key, 0xFFFF)  # the bits this select owns
+        self._enable = r.SELECT_ENABLE.get(key, 0)
 
     @property
     def current_option(self) -> str | None:
-        return self._by_raw.get(self.regs.get(self._value.reg))
+        raw = self.regs.get(self._value.reg)
+        if raw is None:
+            return None
+        if self._enable and not raw & self._enable:
+            return self._by_raw[0]  # disabled, whatever the other bits say
+        return self._by_raw.get(raw & self._mask)
 
     async def async_select_option(self, option: str) -> None:
-        await self._write(self._by_text[option])
+        raw, value = self.regs[self._value.reg], self._by_text[option]
+        if self._enable and value == 0:
+            await self._write(raw & ~self._enable)  # disable only: the other bits (the days) stay
+            return
+        await self._write((raw & ~self._mask) | value)
