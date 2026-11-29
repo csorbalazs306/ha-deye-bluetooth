@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.6.1
+
+- **Single-phase: grid phase A follows the grid connection** ([#13](https://github.com/csorbalazs306/ha-deye-bluetooth/issues/13)):
+  registers 160/161 and 167/168 are the inverter's own GRID terminal, not the grid connection. They read 0 while the
+  house runs from the grid past the inverter, and minus the inverter's output while it feeds back. They are now
+  `sensor.deye_inverter_grid_port_current_l1/l2` and `grid_port_power_l1/l2` (*Grid port current / power*). On a
+  single-phase inverter `sensor.deye_grid_phase_a_power` now shows the grid power (register 169, the same as
+  `sensor.deye_grid_power`) and `deye_grid_phase_a_current` the external CT current. The old
+  `sensor.deye_inverter_grid_power_l1/l2` and `grid_current_l1/l2` entities are no longer provided; delete them.
+- **Time of use and program charge dropdowns no longer show unknown** for values the inverter uses: Time of use with
+  its enable bit (bit 0) clear is *disabled*, whatever days are set, and choosing *disabled* clears only that bit, so
+  the days stay. A program's charge dropdown reads bits 0 (grid) and 1 (generator) only, and a change keeps the other
+  bits. Both maps.
+
 ## 1.6.0
 
 - **Single-phase hybrids get their own register map** ([#11](https://github.com/csorbalazs306/ha-deye-bluetooth/issues/11)):

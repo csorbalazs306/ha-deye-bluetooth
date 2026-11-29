@@ -363,8 +363,20 @@ class SinglePhaseMapTest(unittest.TestCase):
         for key in ("grid_power", "load_power", "battery_soc", "battery_power", "battery_capacity", "total_import",
                     "total_export", "total_load", "total_pv", "program_1_soc", "solar_sell", "grid_current_l1",
                     "grid_voltage_l1", "grid_power_l1", "pv1_power", "pv4_power", "grid_charge", "program_1_charge"):
-            self.assertIn(key, r.SINGLE_PHASE.by_key, key)
-            self.assertIn(key, r.THREE_PHASE.by_key, key)
+            for m in (r.SINGLE_PHASE, r.THREE_PHASE):
+                self.assertIn(m.summary_keys.get(key, key), m.by_key, f"{m.name}: {key}")
+        self.assertEqual(r.THREE_PHASE.summary_keys, {})
+
+    def test_issue_13_grid_port_is_not_the_grid(self):
+        # a SUN-8K-SG05LP1 at zero export to CT: PV 119 W feeds the house through the inverter's grid terminal
+        regs = {160: 65, 162: 372, 167: 65444, 169: 10, 170: 10, 172: 10, 175: 57, 178: 67, 186: 40, 187: 79}
+        d = lambda key: r.decode_value(self.m.by_key[key], regs)  # noqa: E731
+        self.assertEqual((d("grid_power"), d("external_ct_power")), (10, 10))  # the grid connection
+        self.assertEqual((d("grid_port_power_l1"), d("grid_port_current_l1")), (-92, 0.65))  # the inverter's terminal
+        self.assertEqual(d("external_ct_current_l1"), 3.72)
+        self.assertNotIn("grid_power_l1", self.m.by_key)
+        keys = self.m.summary_keys
+        self.assertEqual((d(keys["grid_power_l1"]), d(keys["grid_current_l1"])), (10, 3.72))
 
     def test_issue_11_registers(self):
         regs = {0: 3, 2: 513, 10: 0, 11: 5398, 12: 0, 13: 21384, 14: 50050, 16: 14464, 17: 1, 18: 513, 21: 0,

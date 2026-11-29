@@ -227,6 +227,60 @@ async def test_single_phase_map(hass: HomeAssistant) -> None:
     assert data["register_map"] == r.SINGLE_PHASE.name
 
 
+async def test_single_phase_grid_phase_a_is_the_grid_connection(hass: HomeAssistant) -> None:
+    with patch.object(FakeLink, "__init__", _single_phase_link):
+        entry = await _add(hass)
+    link = entry.runtime_data.link
+    link.regs.update({160: 65, 162: 372, 167: 65444, 169: 10})  # issue 13: the grid port feeds 92 W out
+    await _refresh(hass, entry.runtime_data)
+    state = hass.states.get
+    assert state("sensor.deye_grid_power").state == "10"
+    assert state("sensor.deye_grid_phase_a_power").state == "0.01"
+    assert state("sensor.deye_grid_phase_a_current").state == "3.72"
+    entities = er.async_get(hass)
+    for key in ("grid_port_power_l1", "grid_port_current_l1"):
+        assert entities.async_get(f"sensor.deye_inverter_{key}") is not None
+    assert entities.async_get("sensor.deye_inverter_grid_power_l1") is None
+
+
+@pytest.mark.parametrize(
+    ("raw", "shown", "option", "written"),
+    [
+        (254, "disabled", "all week", 255),  # bit 0 clear: disabled, the days kept
+        (255, "all week", "disabled", 254),  # disabling clears bit 0 only
+        (0, "disabled", "weekdays", 0x3F),
+    ],
+)
+async def test_time_of_use_enable_bit(hass: HomeAssistant, raw, shown, option, written) -> None:
+    with patch.object(FakeLink, "__init__", _single_phase_link):
+        entry = await _add(hass, writes=True)
+    link = entry.runtime_data.link
+    link.regs[248] = raw
+    _due(entry.runtime_data, SLOW_GROUP)
+    await _refresh(hass, entry.runtime_data)
+    assert hass.states.get("select.deye_inverter_time_of_use").state == shown
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": "select.deye_inverter_time_of_use", "option": option}, blocking=True
+    )
+    assert link.writes == [(248, written)]
+
+
+async def test_program_charge_keeps_other_bits(hass: HomeAssistant) -> None:
+    with patch.object(FakeLink, "__init__", _single_phase_link):
+        entry = await _add(hass, writes=True)
+    link = entry.runtime_data.link
+    link.regs.update({274: 4, 275: 5})  # bit 2 set by the firmware (issue 11)
+    _due(entry.runtime_data, SLOW_GROUP)
+    await _refresh(hass, entry.runtime_data)
+    assert hass.states.get("select.deye_inverter_program_1_charge").state == "disabled"
+    assert hass.states.get("select.deye_inverter_program_2_charge").state == "grid"
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": "select.deye_inverter_program_1_charge", "option": "both"},
+        blocking=True,
+    )
+    assert link.writes == [(274, 7)]
+
+
 async def test_single_phase_writes_its_own_registers(hass: HomeAssistant) -> None:
     with patch.object(FakeLink, "__init__", _single_phase_link):
         entry = await _add(hass, writes=True)
