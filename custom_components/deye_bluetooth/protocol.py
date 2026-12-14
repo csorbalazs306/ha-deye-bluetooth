@@ -15,12 +15,12 @@ from __future__ import annotations
 
 import re
 
-SLAVE = 1  # default, see options.py
-WRITE_CHAR = "0000fec7-0000-1000-8000-00805f9b34fb"  # default: write with response
-NOTIFY_CHAR = "0000fed8-0000-1000-8000-00805f9b34fb"  # default
-MODBUS_MAX_READ = 125  # the Modbus limit
+SLAVE = 1
+WRITE_CHAR = "0000fec7-0000-1000-8000-00805f9b34fb"
+NOTIFY_CHAR = "0000fed8-0000-1000-8000-00805f9b34fb"
+MODBUS_MAX_READ = 125
 READ, WRITE = 0x03, 0x10
-MAX_READ = 16  # default: this logger does not answer a longer read and drops the link
+MAX_READ = 16
 
 _HANDSHAKE = re.compile(r"\+ok=\d+,\d+")
 

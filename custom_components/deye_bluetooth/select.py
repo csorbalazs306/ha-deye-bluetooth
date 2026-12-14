@@ -24,7 +24,7 @@ class SettingSelect(ControlEntity, SelectEntity):
         self._by_raw = options
         self._by_text = {text: raw for raw, text in options.items()}
         self._attr_options = list(options.values())
-        self._mask = r.SELECT_MASKS.get(key, 0xFFFF)  # the bits this select owns
+        self._mask = r.SELECT_MASKS.get(key, 0xFFFF)
         self._enable = r.SELECT_ENABLE.get(key, 0)
 
     @property
@@ -33,12 +33,12 @@ class SettingSelect(ControlEntity, SelectEntity):
         if raw is None:
             return None
         if self._enable and not raw & self._enable:
-            return self._by_raw[0]  # disabled, whatever the other bits say
+            return self._by_raw[0]
         return self._by_raw.get(raw & self._mask)
 
     async def async_select_option(self, option: str) -> None:
         raw, value = self.regs[self._value.reg], self._by_text[option]
         if self._enable and value == 0:
-            await self._write(raw & ~self._enable)  # disable only: the other bits (the days) stay
+            await self._write(raw & ~self._enable)
             return
         await self._write((raw & ~self._mask) | value)

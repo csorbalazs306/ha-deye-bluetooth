@@ -18,7 +18,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from . import DeyeCoordinator
 from .entity import ControlEntity, DeyeEntity
 
-GRID_FLAG = 0x01  # a program's charge register: bit 0 = from the grid
+GRID_FLAG = 0x01
 
 
 async def async_setup_entry(
@@ -34,7 +34,7 @@ class GridChargeSwitch(DeyeEntity, SwitchEntity):
     _attr_name = "Grid charge"
     _attr_icon = "mdi:transmission-tower-import"
 
-    settings = True  # the program flags and the enable are settings registers: read on the settings poll
+    settings = True
 
     def __init__(self, coordinator: DeyeCoordinator) -> None:
         super().__init__(coordinator, "deye_grid_charge", "switch", "_grid_charge")
@@ -63,7 +63,7 @@ class GridChargeSwitch(DeyeEntity, SwitchEntity):
         ]
         await self.coordinator.write(m.program_charge, flags, refresh=False)
         await self.coordinator.write(m.grid_charge_reg, [1 if on else 0], refresh=False)
-        await self.coordinator.async_request_refresh()  # one poll after both writes: it reads the blocks they touched
+        await self.coordinator.async_request_refresh()
 
 
 class SettingSwitch(ControlEntity, SwitchEntity):

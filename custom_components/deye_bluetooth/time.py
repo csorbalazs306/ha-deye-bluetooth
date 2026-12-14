@@ -27,7 +27,7 @@ class ProgramTime(ControlEntity, TimeEntity):
     @property
     def native_value(self) -> time | None:
         hhmm = r.decode_hhmm(self.regs.get(self._value.reg))
-        if hhmm is None or hhmm[0] > 23 or hhmm[1] > 59:  # the range is checked here, not in the decoding
+        if hhmm is None or hhmm[0] > 23 or hhmm[1] > 59:
             return None
         return time(*hhmm)
 

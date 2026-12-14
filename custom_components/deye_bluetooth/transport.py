@@ -19,7 +19,7 @@ from . import protocol as p
 from .protocol import LinkError
 
 _LOGGER = logging.getLogger(__name__)
-PROBE_REPLY_TIMEOUT = 2.0  # s: a write/notify pair the logger was not configured with gets this long to answer
+PROBE_REPLY_TIMEOUT = 2.0
 
 
 class Link:
@@ -34,8 +34,6 @@ class Link:
         self._connect_attempts = connect_attempts
         self._client: BleakClient | None = None
         self._reply: asyncio.Future[str] | None = None
-        # the pair a scan found on the last connect, None when the configured pair answered.  Link has no Home
-        # Assistant: the coordinator keeps it in the entry options.
         self.found_console: tuple[str, str] | None = None
 
     @property
@@ -50,15 +48,15 @@ class Link:
                 BleakClient, device, device.name or device.address,
                 disconnected_callback=self._on_disconnect, max_attempts=self._connect_attempts,
             )
-        except Exception as exc:  # noqa: BLE001 — bleak raises many kinds
+        except Exception as exc:
             raise LinkError(f"connect failed: {exc}") from exc
         self._client = client
         try:
             await self._open_console(client)
         except LinkError:
-            await self.close()  # a held link would lock the logger out
+            await self.close()
             raise
-        except Exception as exc:  # noqa: BLE001 — start_notify raises many kinds
+        except Exception as exc:
             await self.close()
             raise LinkError(f"setup failed: {exc}") from exc
 
@@ -71,13 +69,13 @@ class Link:
         if {self._write_char.lower(), self._notify_char.lower()} <= {char.uuid for char in chars}:
             await self._handshake(client, self._write_char, self._notify_char, self._reply_timeout)
             return
-        writers = [char.uuid for char in chars if "write" in char.properties]  # the console needs a write with response
+        writers = [char.uuid for char in chars if "write" in char.properties]
         notifiers = [char.uuid for char in chars if "notify" in char.properties]
         probe = min(self._reply_timeout, PROBE_REPLY_TIMEOUT)
         for write_char, notify_char in product(writers, notifiers):
             try:
                 await self._handshake(client, write_char, notify_char, probe)
-            except Exception:  # noqa: BLE001 — not the console, or the link dropped (checked below)
+            except Exception:
                 if self._client is None:
                     raise LinkError("link dropped") from None
                 with suppress(Exception):
@@ -101,12 +99,10 @@ class Link:
             return
         try:
             await asyncio.wait_for(asyncio.shield(client.disconnect()), self._reply_timeout)
-        except Exception:  # noqa: BLE001 — best effort, never blocks the caller
+        except Exception:
             _LOGGER.debug("Deye BLE disconnect did not finish cleanly", exc_info=True)
 
     def _on_disconnect(self, client: BleakClient) -> None:
-        # close() gives a replaced client reply_timeout to finish disconnecting: its late callback must not clear the new
-        # one.  With no client (close() during a command) it still fails the reply that is waiting.
         if self._client is not None and client is not self._client:
             return
         self._client = None
@@ -125,6 +121,7 @@ class Link:
         write_char = self._write_char if write_char is None else write_char
         timeout = self._reply_timeout if timeout is None else timeout
         self._reply = asyncio.get_running_loop().create_future()
+        self._reply.add_done_callback(lambda reply: reply.cancelled() or reply.exception())
         try:
             await client.write_gatt_char(write_char, payload, response=True)
             return await asyncio.wait_for(self._reply, timeout)
@@ -132,7 +129,7 @@ class Link:
             raise
         except TimeoutError as exc:
             raise LinkError(f"no reply to {payload[:24]!r}") from exc
-        except Exception as exc:  # noqa: BLE001 — a GATT write can raise many kinds
+        except Exception as exc:
             raise LinkError(f"write failed: {exc}") from exc
         finally:
             self._reply = None

@@ -43,7 +43,6 @@ class SummaryValueSensor(ValueAvailable, DeyeEntity, SensorEntity):
     def __init__(self, coordinator: DeyeCoordinator, desc: SummarySensor) -> None:
         super().__init__(coordinator, desc.object_id, "sensor", desc.object_id.removeprefix("deye"))
         self._desc = desc
-        # a value from a live register is written every live interval, like the ones marked live
         m = coordinator.map
         self.live = desc.live or (desc.source is not None and m.by_key[desc.source].reg in m.live_regs)
         self.settings = desc.source is not None and m.by_key[desc.source].reg in m.slow_regs
@@ -63,7 +62,7 @@ class DetailSensor(ValueAvailable, ValueEntity, SensorEntity):
         super().__init__(coordinator, value, "sensor")
         self._attr_native_unit_of_measurement = value.unit
         self._attr_device_class, self._attr_state_class = UNIT_CLASSES.get(value.unit, (None, None))
-        if value.reg in coordinator.map.slow_regs or value.key in DIAGNOSTIC_KEYS:  # identity and settings
+        if value.reg in coordinator.map.slow_regs or value.key in DIAGNOSTIC_KEYS:
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
         if duplicate:
             self._attr_entity_registry_enabled_default = False
@@ -72,7 +71,7 @@ class DetailSensor(ValueAvailable, ValueEntity, SensorEntity):
 class SerialSensor(DetailEntity, SensorEntity):
     _attr_name = "Serial number"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    settings = True  # identity registers, read on the settings poll
+    settings = True
 
     def __init__(self, coordinator: DeyeCoordinator) -> None:
         super().__init__(coordinator, "serial", "sensor")
@@ -84,7 +83,7 @@ class SerialSensor(DetailEntity, SensorEntity):
 
 class FirmwareSensor(DetailEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    settings = True  # identity registers, read on the settings poll
+    settings = True
 
     def __init__(self, coordinator: DeyeCoordinator, part: str) -> None:
         super().__init__(coordinator, f"firmware_{part}", "sensor")

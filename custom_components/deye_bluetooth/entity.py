@@ -34,13 +34,13 @@ _DEFAULT_CLASSES = (None, SensorStateClass.MEASUREMENT)
 class SummarySensor:
     """One of the summary sensors with a short, stable id."""
 
-    object_id: str  # "deye_grid_power": the unique id; the entity id is the logger's prefix plus the rest
+    object_id: str
     name: str
     value: Callable[[dict[int, int]], float | int | None]
     unit: str | None
     classes: tuple = _DEFAULT_CLASSES
-    live: bool = False  # written every live interval (1 s), else with the 15 s poll
-    source: str | None = None  # the register key the value is read from; None when it has several
+    live: bool = False
+    source: str | None = None
 
 
 def _key(m: r.RegisterMap, key: str, scale: float = 1.0) -> Callable[[dict[int, int]], Any]:
@@ -71,7 +71,6 @@ def summary_sensors(m: r.RegisterMap) -> list[SummarySensor]:
             sensor
             for ph, n in (("a", 1), ("b", 2), ("c", 3))[:m.phases]
             for sensor in (
-                # current signed like the power (export < 0), power in kW
                 _summary(f"deye_grid_phase_{ph}_current", f"Grid phase {ph.upper()} current", f"grid_current_l{n}",
                          live=True),
                 _summary(f"deye_grid_phase_{ph}_voltage", f"Grid phase {ph.upper()} voltage", f"grid_voltage_l{n}"),
@@ -81,7 +80,6 @@ def summary_sensors(m: r.RegisterMap) -> list[SummarySensor]:
         ],
         _summary("deye_grid_power", "Grid power", "grid_power", live=True),
         _summary("deye_load_power", "Load power", "load_power", unit="kW", scale=0.001, live=True),
-        # the sum of the four live PV powers
         SummarySensor("deye_pv_power", "PV power", lambda regs: r.pv_power(regs, m), "W", POWER, live=True),
         _summary("deye_pv1_power", "PV1 power", "pv1_power"),
         _summary("deye_pv2_power", "PV2 power", "pv2_power"),
@@ -114,10 +112,10 @@ class DeyeEntity(CoordinatorEntity[DeyeCoordinator]):
     """
 
     _attr_has_entity_name = True
-    live = False  # written every live interval
-    settings = False  # backed only by the settings registers: written on a settings poll
+    live = False
+    settings = False
     _was_available: bool | None = None
-    _seen: tuple[bool, frozenset[int]] | None = None  # (last_update_success, fresh_blocks) at the last look
+    _seen: tuple[bool, frozenset[int]] | None = None
 
     def __init__(self, coordinator: DeyeCoordinator, key: str, platform: str, suffix: str) -> None:
         super().__init__(coordinator)
@@ -134,7 +132,6 @@ class DeyeEntity(CoordinatorEntity[DeyeCoordinator]):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        # the state is written when the entity is added: that is the look the next updates compare with
         self._seen = (self.coordinator.last_update_success, self.coordinator.fresh_blocks)
         self._was_available = self.available
 
@@ -150,7 +147,7 @@ class DeyeEntity(CoordinatorEntity[DeyeCoordinator]):
             super()._handle_coordinator_update()
             return
         if seen == self._seen:
-            return  # nothing this entity shows can have changed since it last looked
+            return
         self._seen = seen
         available = self.available
         if available != self._was_available:

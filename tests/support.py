@@ -23,7 +23,7 @@ SERIAL = {3: 12594, 4: 13108, 5: 13622, 6: 14136, 7: 14640}
 class FakeLink:
     """Answers reads from a register dict, keeps writes in it.  The tests switch the failures on."""
 
-    scan_result: tuple[str, str] | None = None  # the pair a scan of this logger finds, as Link.found_console
+    scan_result: tuple[str, str] | None = None
 
     def __init__(self, **settings) -> None:
         self.settings = settings
@@ -32,13 +32,13 @@ class FakeLink:
         self.connects = 0
         self.found_console: tuple[str, str] | None = None
         self.writes: list[tuple[int, int]] = []
-        self.write_calls = 0  # every write sent, the refused ones too
+        self.write_calls = 0
         self.reads: list[tuple[int, int]] = []
         self.fail_connect = False
         self.fail_reads = False
-        self.fail_write_at: int | None = None  # a write to this register is lost: a link error
-        self.rejected: set[int] = set()  # reads of the block starting here are refused by the inverter
-        self.refused_writes: set[int] = set()  # writes to these registers are refused by the inverter
+        self.fail_write_at: int | None = None
+        self.rejected: set[int] = set()
+        self.refused_writes: set[int] = set()
 
     async def connect(self, device) -> None:
         self.connects += 1

@@ -24,10 +24,9 @@ async def test_the_options_change_what_the_code_does(hass: HomeAssistant) -> Non
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
-    assert entry.options["settings_interval"] == 600  # flat in the entry
+    assert entry.options["settings_interval"] == 600
     assert entry.state is ConfigEntryState.LOADED
 
-    # the inverter's own settings keep the register's range, not an option of the link
     assert hass.states.get("number.deye_inverter_battery_low_soc").attributes["min"] == 0
     assert hass.states.get("number.deye_inverter_battery_max_charge_current").attributes["max"] == 2000
     assert hass.states.get("number.deye_inverter_zero_export_power").attributes["max"] == 10000
@@ -36,7 +35,7 @@ async def test_the_options_change_what_the_code_does(hass: HomeAssistant) -> Non
         "slave": 2, "max_read": 8, "write_char": WRITE_UUID, "notify_char": p.NOTIFY_CHAR,
         "reply_timeout": 5, "connect_attempts": 2,
     }
-    entry.runtime_data.link.regs[552] = 0  # relay open, but 230 V is still grid present
+    entry.runtime_data.link.regs[552] = 0
     _due(entry.runtime_data, FAST_GROUP)
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
@@ -53,7 +52,7 @@ async def test_the_options_page_refuses_bad_values(hass: HomeAssistant) -> None:
 async def test_a_stale_limit_shorter_than_the_live_interval_is_refused(hass: HomeAssistant) -> None:
     entry = await _add(hass)
     result = await _options(hass, entry, stale_after=10, scan_interval=10, live_interval=15)
-    assert result["errors"] == {"base": "stale_too_short"}  # the live values would be unavailable between two reads
+    assert result["errors"] == {"base": "stale_too_short"}
 
 
 async def test_flow_gives_the_second_logger_its_own_prefix(hass: HomeAssistant) -> None:
@@ -77,7 +76,7 @@ async def test_flow_by_hand_while_a_discovery_of_the_logger_waits(hass: HomeAssi
         result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {"address": ADDRESS})
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert hass.config_entries.flow.async_progress() == []  # the discovery ended with it
+    assert hass.config_entries.flow.async_progress() == []
 
 
 async def test_flow_without_a_logger_aborts(hass: HomeAssistant) -> None:
@@ -88,7 +87,6 @@ async def test_flow_without_a_logger_aborts(hass: HomeAssistant) -> None:
     assert result["reason"] == "no_devices_found"
 
 
-# --- behavioural coverage added by the review loops -------------------------
 REMOVED_OPTIONS = {"grid_min_voltage", "battery_current_max", "zero_export_max", "power_step", "low_soc_min"}
 
 
@@ -119,7 +117,7 @@ async def test_removed_limits_stay_gone_for_a_legacy_entry(hass: HomeAssistant) 
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
-    assert REMOVED_OPTIONS.isdisjoint(entry.options)  # async_migrate_entry strips them
+    assert REMOVED_OPTIONS.isdisjoint(entry.options)
     assert entry.version == 2
     assert entry.runtime_data.option(o.SCAN_S) == 15
     assert hass.states.get("number.deye_inverter_battery_low_soc").attributes["min"] == 0

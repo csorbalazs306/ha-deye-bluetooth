@@ -1,4 +1,6 @@
 """The BLE console link (transport.py) with a fake GATT: the characteristics, the scan and the probes."""
+import asyncio
+import gc
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -15,7 +17,7 @@ async def test_link_splits_reads_to_the_option() -> None:
     async def command(payload: bytes) -> str:
         sent.append(payload)
         frame = bytes.fromhex(payload.decode().split(",")[1])
-        assert frame[0] == 2  # the slave of the option
+        assert frame[0] == 2
         count = frame[5]
         body = bytes((2, 3, 2 * count)) + bytes(2 * count)
         return "+ok=" + p._frame(body).hex()
@@ -70,7 +72,7 @@ async def test_the_configured_characteristics_are_used_without_a_search() -> Non
     link = await _connect(gatt)
     assert link.connected
     assert gatt.written == [p.WRITE_CHAR]
-    assert link.found_console is None  # nothing to remember
+    assert link.found_console is None
 
 
 async def test_other_characteristics_are_found_by_the_handshake() -> None:
@@ -79,9 +81,9 @@ async def test_other_characteristics_are_found_by_the_handshake() -> None:
     link = await _connect(gatt)
     assert link.connected
     assert gatt.written[-1] == write
-    assert list(gatt.notifying) == [notify]  # the decoy does not stay subscribed
+    assert list(gatt.notifying) == [notify]
     assert (link._write_char, link._notify_char) == (write, notify)
-    assert link.found_console == (write, notify)  # the coordinator keeps it in the entry
+    assert link.found_console == (write, notify)
 
 
 async def test_a_failed_scan_leaves_the_configured_pair_alone() -> None:
@@ -90,7 +92,7 @@ async def test_a_failed_scan_leaves_the_configured_pair_alone() -> None:
     link = _new_link()
     with pytest.raises(LinkError, match="no console"):
         await _connect(gatt, link)
-    assert (link._write_char, link._notify_char) == (p.WRITE_CHAR, p.NOTIFY_CHAR)  # not the last pair tried
+    assert (link._write_char, link._notify_char) == (p.WRITE_CHAR, p.NOTIFY_CHAR)
     assert link.found_console is None
     assert not gatt.is_connected
 
@@ -107,14 +109,14 @@ async def test_the_scan_probes_briefly_and_the_configured_pair_gets_the_full_rep
     link._command = no_reply
     with pytest.raises(LinkError, match="no console"):
         await _connect(_FakeGatt({write: ["write"], notify: ["notify"]}, ("none", "none")), link)
-    assert probes == [(write, 2.0)]  # a scanned pair: min(reply timeout, 2 s)
+    assert probes == [(write, 2.0)]
 
     probes.clear()
     link = _new_link(reply_timeout=10)
     link._command = no_reply
     with pytest.raises(LinkError):
         await _connect(_FakeGatt({p.WRITE_CHAR: ["write"], p.NOTIFY_CHAR: ["notify"]}, ("none", "none")), link)
-    assert probes == [(p.WRITE_CHAR, 10)]  # the configured pair: the reply timeout as configured
+    assert probes == [(p.WRITE_CHAR, 10)]
 
 
 async def test_a_logger_without_a_console_fails_and_lets_go_of_the_link() -> None:
@@ -144,7 +146,25 @@ async def test_a_late_disconnect_of_a_replaced_connection_leaves_the_new_one_alo
         await link.connect(MagicMock())
     second_callback = dial.call_args.kwargs["disconnected_callback"]
 
-    first_callback(first)  # the replaced client finishing its disconnect in the background
+    first_callback(first)
     assert link.connected
     second_callback(second)
     assert not link.connected
+
+
+async def test_a_link_that_drops_during_the_write_leaves_no_unretrieved_exception() -> None:
+    gatt = _FakeGatt({p.WRITE_CHAR: ["write"], p.NOTIFY_CHAR: ["notify"]}, (p.WRITE_CHAR, p.NOTIFY_CHAR))
+    link = await _connect(gatt)
+
+    async def drop(*_args, **_kwargs) -> None:
+        link._on_disconnect(gatt)
+        raise OSError("Unlikely Error")
+
+    gatt.write_gatt_char = drop
+    unhandled = []
+    asyncio.get_running_loop().set_exception_handler(lambda _loop, context: unhandled.append(context))
+    with pytest.raises(LinkError, match="write failed"):
+        await link.read(0, 1)
+    await asyncio.sleep(0)
+    gc.collect()
+    assert unhandled == []
