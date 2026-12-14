@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from . import protocol as p
 
 POLLING, CONTROL, LINK = "polling", "control", "link"
-SECTIONS = {POLLING: False, CONTROL: False, LINK: True}  # section: collapsed
+SECTIONS = {POLLING: False, CONTROL: False, LINK: True}
 
 LIVE_S = "live_interval"
 SCAN_S = "scan_interval"
@@ -46,7 +46,7 @@ OPTIONS = (
     Option(SETTINGS_S, POLLING, 300, 60, 3600),
     Option(STALE_S, POLLING, 120, 10, 3600),
     Option(SETTINGS_STALE_S, POLLING, 900, 60, 86400),
-    Option(ALERT_S, POLLING, 300, 0, 86400),  # 0: no alert
+    Option(ALERT_S, POLLING, 300, 0, 86400),
     Option(WRITES, CONTROL, False),
     Option(WRITE_ATTEMPTS, CONTROL, 3, 1, 10),
     Option(SLAVE, LINK, p.SLAVE, 1, 247),

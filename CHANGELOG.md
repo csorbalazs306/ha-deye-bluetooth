@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.2
+
+- **No more "Future exception was never retrieved" in the log** when the Bluetooth link drops while a command is being
+  sent. The drop itself is still handled as before: the poll fails and the integration reconnects.
+- A write with *write attempts* below 1 (only possible by editing the stored entry by hand) is now tried once, instead
+  of reporting success without writing anything.
+- Unloading: Home Assistant closes the Bluetooth link once the entities are unloaded, and waits at most 10 seconds for it.
+
 ## 1.6.1
 
 - **Single-phase: grid phase A follows the grid connection** ([#13](https://github.com/csorbalazs306/ha-deye-bluetooth/issues/13)):

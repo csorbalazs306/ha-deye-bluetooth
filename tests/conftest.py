@@ -2,7 +2,9 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from homeassistant.components.bluetooth import async_register_scanner
 
+from tests.simulator import Proxy
 from tests.support import FakeLink
 
 
@@ -11,8 +13,9 @@ def _harness(request):
     """The fake Bluetooth link for each test that takes the hass fixture.
 
     The pure tests (test_pure.py) take no hass and get nothing: they load protocol.py and registers.py directly.
+    The simulated_logger tests get nothing either: they run the real link over Home Assistant's Bluetooth stack.
     """
-    if "hass" not in request.fixturenames:
+    if "hass" not in request.fixturenames or request.node.get_closest_marker("simulated_logger"):
         yield
         return
     request.getfixturevalue("enable_custom_integrations")
@@ -23,6 +26,17 @@ def _harness(request):
         patch("homeassistant.setup._async_process_dependencies", new=AsyncMock(return_value=[])),
     ):
         yield
+
+
+@pytest.fixture
+async def logger_proxy(hass, enable_custom_integrations, enable_bluetooth):
+    """A Bluetooth proxy that hears the simulated loggers, for the tests marked simulated_logger."""
+    proxy = Proxy()
+    cancel = async_register_scanner(hass, proxy)
+    unsetup = proxy.async_setup()
+    yield proxy
+    unsetup()
+    cancel()
 
 
 @pytest.fixture

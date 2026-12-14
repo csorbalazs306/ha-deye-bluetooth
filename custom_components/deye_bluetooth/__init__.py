@@ -39,7 +39,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 from math import inf
-from time import monotonic  # not "import time": this package's time.py would replace it
+from time import monotonic
 
 import voluptuous as vol
 from homeassistant.components import bluetooth
@@ -65,9 +65,7 @@ CONF_PREFIX = "entity_prefix"
 
 _LOGGER = logging.getLogger(__name__)
 
-MAX_BACKOFF_S = 60  # the wait after a failed connection is 2 ** failures seconds, at most this
-# entry_id -> monotonic of the first poll the logger did not answer.  In hass.data, not on the coordinator: a setup
-# retry builds a new coordinator, and a logger that never answers must still raise the issue.
+MAX_BACKOFF_S = 60
 DOWN_SINCE: HassKey[dict[str, float]] = HassKey(f"{DOMAIN}_down_since")
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 _WORD_VALUE = vol.All(vol.Coerce(int), vol.Range(min=0, max=0xFFFF))
@@ -90,7 +88,7 @@ READ_SCHEMA = vol.Schema(
 )
 
 
-@dataclass(frozen=True, eq=False)  # by identity: each group is a key of the read times
+@dataclass(frozen=True, eq=False)
 class PollGroup:
     """Poll blocks read together: on every update (interval_key None) or on an option's interval.
 
@@ -132,7 +130,7 @@ class DeyeCoordinator(DataUpdateCoordinator[dict[int, int]]):
     """The data: {register: word} of every fresh block."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
-        self._options = {**o.DEFAULTS, **entry.options}  # any change of the options reloads the entry
+        self._options = {**o.DEFAULTS, **entry.options}
         super().__init__(
             hass, _LOGGER, config_entry=entry, name=DOMAIN,
             update_interval=timedelta(seconds=self._options[o.LIVE_S]),
@@ -145,18 +143,17 @@ class DeyeCoordinator(DataUpdateCoordinator[dict[int, int]]):
             connect_attempts=self.option(o.CONNECT_ATTEMPTS),
         )
         self.lock = asyncio.Lock()
-        self.map: r.RegisterMap | None = None  # known once the inverter has said its device type
-        self._poll_blocks: dict[int, tuple[int, PollGroup]] = {}  # start -> (count, group) of the map's poll blocks
-        self.blocks: dict[int, tuple[float, list[int]]] = {}  # start -> (monotonic, words)
-        self.fresh_blocks: frozenset[int] = frozenset()  # the starts of the blocks fresh at the last update
-        # never read: monotonic() is the host's uptime, which can be below any interval
+        self.map: r.RegisterMap | None = None
+        self._poll_blocks: dict[int, tuple[int, PollGroup]] = {}
+        self.blocks: dict[int, tuple[float, list[int]]] = {}
+        self.fresh_blocks: frozenset[int] = frozenset()
         self._read_at = {group: -inf for group in POLL_GROUPS}
-        self._pending: set[int] = set()  # blocks a write touched: read on the next poll
-        self._retry_at = -inf  # no poll connects before this, after a failed connection
-        self.full_poll = True  # the last update read a FAST block
-        self.slow_poll = True  # the last update read a SLOW block
+        self._pending: set[int] = set()
+        self._retry_at = -inf
+        self.full_poll = True
+        self.slow_poll = True
         self.failures = 0
-        self._link_failures = 0  # the backoff's exponent: out-of-range polls never tried to connect, so they do not count
+        self._link_failures = 0
         self.last_error = ""
 
     def option(self, key: str):
@@ -184,7 +181,7 @@ class DeyeCoordinator(DataUpdateCoordinator[dict[int, int]]):
         """The register map of the inverter's device type (register 0): one read, on the first connection."""
         try:
             (device_type,) = await self.link.read(r.DEVICE_TYPE_REG, 1)
-        except RegisterRejected as exc:  # an answer, but no type: the 3-phase map, as before
+        except RegisterRejected as exc:
             _LOGGER.debug("Deye Bluetooth: device type not readable: %s", exc)
             device_type = None
         self.map = r.map_for(device_type)
@@ -202,8 +199,6 @@ class DeyeCoordinator(DataUpdateCoordinator[dict[int, int]]):
 
         async_update_entry does not reload the entry: only the options flow does.
         """
-        if (write_char, notify_char) == (self._options[o.WRITE_CHAR], self._options[o.NOTIFY_CHAR]):
-            return
         self._options[o.WRITE_CHAR], self._options[o.NOTIFY_CHAR] = write_char, notify_char
         self.hass.config_entries.async_update_entry(
             self.config_entry,
@@ -221,7 +216,7 @@ class DeyeCoordinator(DataUpdateCoordinator[dict[int, int]]):
         False when the reconnect is still backed off: nothing was read.
         """
         if not self.link.connected:
-            device = self._device()  # out of range: no backoff, the next poll looks again
+            device = self._device()
             if monotonic() < self._retry_at:
                 return False
             await self._connect(device)
@@ -241,11 +236,11 @@ class DeyeCoordinator(DataUpdateCoordinator[dict[int, int]]):
         for start, count in blocks:
             try:
                 words = await self.link.read(start, count)
-            except RegisterRejected as exc:  # its values age out, the rest goes on
+            except RegisterRejected as exc:
                 _LOGGER.debug("Deye Bluetooth: registers %d+%d: %s", start, count, exc)
             else:
                 self.blocks[start] = (monotonic(), words)
-            self._pending.discard(start)  # answered, even by a refusal: reading it again now would not change that
+            self._pending.discard(start)
             group = self._poll_blocks[start][1]
             if group is FAST_GROUP:
                 self.full_poll = True
@@ -292,7 +287,7 @@ class DeyeCoordinator(DataUpdateCoordinator[dict[int, int]]):
         since = down.setdefault(entry.entry_id, monotonic())
         after = self.option(o.ALERT_S)
         if after and monotonic() - since >= after:
-            ir.async_create_issue(  # the same arguments again change nothing: no event, no save
+            ir.async_create_issue(
                 self.hass, DOMAIN, _issue_id(entry.entry_id),
                 is_fixable=False, severity=ir.IssueSeverity.WARNING, translation_key="link_down",
                 translation_placeholders={"name": entry.title, "minutes": f"{round(after / 60, 1):g}"},
@@ -348,7 +343,7 @@ class DeyeCoordinator(DataUpdateCoordinator[dict[int, int]]):
                     continue
                 try:
                     await self._write_verified(address + i, value)
-                finally:  # attempted, so possibly changed even if it failed: its block is read again
+                finally:
                     self._pending.update(self._blocks_at(address + i))
                 written = True
         if written:
@@ -359,17 +354,19 @@ class DeyeCoordinator(DataUpdateCoordinator[dict[int, int]]):
     async def _write_verified(self, address: int, value: int) -> None:
         """One register, written and read back.  A link error is retried after a wait; a refusal is not."""
         attempts = self.option(o.WRITE_ATTEMPTS)
-        for attempt in range(1, attempts + 1):
+        attempt = 1
+        while True:
             try:
                 await self._ensure_link()
                 await self.link.write(address, value)
                 (shown,) = await self.link.read(address, 1)
             except LinkError as exc:
-                if attempt == attempts:
-                    raise  # the caller closes the link
+                if attempt >= attempts:
+                    raise
                 await self.link.close()
                 _LOGGER.debug("Deye Bluetooth: write %d=%d attempt %d: %s", address, value, attempt, exc)
                 await asyncio.sleep(2.0 * attempt)
+                attempt += 1
                 continue
             if shown != value:
                 raise LinkError(f"register {address} reads {shown} after writing {value}")
@@ -423,15 +420,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "keep writes off until the values look right", device_type, coordinator.map.name,
         )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    async def close_link() -> None:
+        await coordinator.link.close()
+        _forget_link(hass, entry.entry_id)
+
+    entry.async_on_unload(close_link)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if ok:
-        await entry.runtime_data.link.close()
-        _forget_link(hass, entry.entry_id)
-    return ok
+    """Home Assistant closes the link (close_link) only once the platforms have unloaded."""
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:

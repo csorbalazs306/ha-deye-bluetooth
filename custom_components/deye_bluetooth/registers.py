@@ -21,46 +21,42 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-# every live interval (1 s): the fast-moving powers of a power flow — grid, load,
-# battery and PV
 LIVE: list[tuple[int, int]] = [
-    (588, 3),   # battery SoC, power
-    (604, 9),   # grid powers per phase and total, grid frequency, grid currents
-    (650, 6),   # load powers per phase and total, load frequency
-    (672, 4),   # PV1-4 power
+    (588, 3),
+    (604, 9),
+    (650, 6),
+    (672, 4),
 ]
 FAST: list[tuple[int, int]] = [
-    (514, 16),  # daily / total battery, grid, load energy; daily PV
-    (534, 8),   # total PV, DC / AC temperature
-    (552, 7),   # relay status, warning and fault words
-    (586, 2),   # battery temperature, voltage
-    (591, 4),   # battery corrected capacity, current
-    (598, 3),   # grid voltages L1-L3 (not live: nothing needs them every second)
-    (613, 13),  # external CT currents and powers, power factor, grid side powers
-    (627, 12),  # inverter output voltages, currents, powers, frequency
-    (640, 10),  # UPS power, load voltages
-    (661, 7),   # generator port voltages and powers
-    (676, 8),   # PV1-4 voltage and current
+    (514, 16),
+    (534, 8),
+    (552, 7),
+    (586, 2),
+    (591, 4),
+    (598, 3),
+    (613, 13),
+    (627, 12),
+    (640, 10),
+    (661, 7),
+    (676, 8),
 ]
 SLOW: list[tuple[int, int]] = [
-    (0, 8),     # device type, Modbus address, protocol version, inverter serial (ASCII)
-    (10, 13),   # board and firmware versions, rated power, MPPTs and phases
-    (36, 1),    # self-check
-    (61, 4),    # self-check time, inverter clock
-    (98, 16),   # battery settings
-    (114, 16),  # battery SoC / voltage limits, generator and grid charging
-    (130, 16),  # grid charge enable, generator, smart load, work mode, solar sell
-    (146, 16),  # Time of Use, the six programs' times, powers, voltages
-    (162, 16),  # the six programs' voltages, SoC and charge flags
-    (178, 14),  # special functions, grid protection limits, peak shaving
-    (210, 14),  # BMS limits and readings, alarm and fault words, BMS type
-    (231, 7),   # max export / import power, AC coupling, export asymmetry
-    (340, 2),   # PV power limit, MPPT scanning
-    (500, 1),   # device state
+    (0, 8),
+    (10, 13),
+    (36, 1),
+    (61, 4),
+    (98, 16),
+    (114, 16),
+    (130, 16),
+    (146, 16),
+    (162, 16),
+    (178, 14),
+    (210, 14),
+    (231, 7),
+    (340, 2),
+    (500, 1),
 ]
-# every register a LIVE block reads: a summary sensor of one of them is written every live interval
 LIVE_REGS = frozenset(reg for start, count in LIVE for reg in range(start, start + count))
-# every register a SLOW block reads: the settings and identity, written only after a settings poll
 SLOW_REGS = frozenset(reg for start, count in SLOW for reg in range(start, start + count))
 
 DEVICES = {
@@ -89,8 +85,8 @@ BMS_TYPES = {
 }
 STATES = {0: "standby", 1: "self-test", 2: "normal", 3: "alarm", 4: "fault"}
 WORK_MODES = {0: "selling first", 1: "zero export to load", 2: "zero export to CT"}
-GRID_RELAY_BIT = 0x04  # 552: bit 2 = the grid relay is closed
-GRID_PRESENT_MIN_V = 100  # an open relay with a phase at this voltage is still grid present
+GRID_RELAY_BIT = 0x04
+GRID_PRESENT_MIN_V = 100
 
 
 @dataclass(frozen=True)
@@ -101,12 +97,12 @@ class Value:
     unit: str | None = None
     scale: float = 1.0
     signed: bool = False
-    words: int = 1  # 2 = 32 bit, low word first
-    offset: int = 0  # temperatures: (raw - 1000) / 10
-    options: dict[int, str] | None = None  # text instead of the number
-    mask: int = 0  # only these bits, shifted down
-    fmt: str | None = None  # "time" (HHMM), "hex" or "clock" (three registers from reg)
-    high: int | None = None  # words=2: the high word's register, when it is not reg + 1
+    words: int = 1
+    offset: int = 0
+    options: dict[int, str] | None = None
+    mask: int = 0
+    fmt: str | None = None
+    high: int | None = None
 
 
 def _phases(key, name, first, unit, scale=1.0, signed=False, phases=3):
@@ -118,11 +114,9 @@ def _programs(key, name, first, unit=None, scale=1.0, fmt=None):
 
 
 VALUES: list[Value] = [
-    # identity / state
     Value("rated_power", "Rated power", 20, "W", 0.1, words=2),
     Value("device_state", "Device state", 500),
     Value("relay_status", "Relay status", 552),
-    # PV
     Value("pv1_power", "PV1 power", 672, "W"),
     Value("pv2_power", "PV2 power", 673, "W"),
     Value("pv3_power", "PV3 power", 674, "W"),
@@ -131,25 +125,21 @@ VALUES: list[Value] = [
     Value("pv1_current", "PV1 current", 677, "A", 0.1),
     Value("pv2_voltage", "PV2 voltage", 678, "V", 0.1),
     Value("pv2_current", "PV2 current", 679, "A", 0.1),
-    # grid port (internal CTs): import > 0, export < 0
     *_phases("grid_voltage", "Grid voltage", 598, "V", 0.1),
     *_phases("grid_power", "Grid power", 604, "W", signed=True),
     Value("grid_power", "Grid power", 607, "W", signed=True),
     Value("grid_frequency", "Grid frequency", 609, "Hz", 0.01),
     *_phases("grid_current", "Grid current", 610, "A", 0.01, True),
-    # inverter output
     *_phases("inverter_voltage", "Inverter voltage", 627, "V", 0.1),
     *_phases("inverter_current", "Inverter current", 630, "A", 0.01, True),
     *_phases("inverter_power", "Inverter power", 633, "W", signed=True),
     Value("inverter_power", "Inverter power", 636, "W", signed=True),
     Value("inverter_frequency", "Inverter frequency", 638, "Hz", 0.01),
-    # load port (the whole house)
     Value("ups_power", "UPS load power", 643, "W", signed=True),
     *_phases("load_voltage", "Load voltage", 644, "V", 0.1),
     *_phases("load_power", "Load power", 650, "W", signed=True),
     Value("load_power", "Load power", 653, "W", signed=True),
     Value("load_frequency", "Load frequency", 655, "Hz", 0.01),
-    # battery: discharge > 0, charge < 0
     Value("battery_temperature", "Battery temperature", 586, "°C", 0.1, offset=1000),
     Value("battery_voltage", "Battery voltage", 587, "V", 0.01),
     Value("battery_soc", "Battery SoC", 588, "%"),
@@ -164,7 +154,6 @@ VALUES: list[Value] = [
     Value("bms_soc", "BMS SoC", 214, "%"),
     Value("bms_voltage", "BMS voltage", 215, "V", 0.01),
     Value("bms_current", "BMS current", 216, "A", signed=True),
-    # energy (kWh)
     Value("daily_charge", "Battery charge today", 514, "kWh", 0.1),
     Value("daily_discharge", "Battery discharge today", 515, "kWh", 0.1),
     Value("total_charge", "Battery charge total", 516, "kWh", 0.1, words=2),
@@ -177,20 +166,17 @@ VALUES: list[Value] = [
     Value("total_load", "Consumption total", 527, "kWh", 0.1, words=2),
     Value("daily_pv", "PV today", 529, "kWh", 0.1),
     Value("total_pv", "PV total", 534, "kWh", 0.1, words=2),
-    # settings
     Value("battery_capacity", "Battery capacity", 102, "Ah"),
     Value("battery_low_soc", "Battery low SoC", 117, "%"),
     Value("grid_charge_current", "Grid charge current", 128, "A"),
     Value("grid_charge", "Grid charge enabled", 130),
     Value("work_mode", "Work mode", 142),
-    Value("work_mode_name", "Work mode name", 142, options=WORK_MODES),  # the same register, as text
+    Value("work_mode_name", "Work mode name", 142, options=WORK_MODES),
     Value("max_sell_power", "Max sell power", 143, "W"),
     Value("solar_sell", "Solar sell", 145),
     Value("time_of_use", "Time of use", 146),
     *_programs("soc", "SoC", 166, "%"),
     *_programs("charge", "charge", 172),
-    # the rest of the map: the addresses, scales and texts of ha-solarman's deye_p3
-    # identity
     Value("device_type", "Device type", 0, options=DEVICES),
     Value("modbus_address", "Modbus address", 1),
     Value("mcu_board_version", "MCU board version", 10, fmt="hex"),
@@ -201,7 +187,6 @@ VALUES: list[Value] = [
     Value("self_check", "Self-check", 36, options=ON_OFF),
     Value("self_check_time", "Self-check time", 61, "s"),
     Value("inverter_clock", "Inverter clock", 62, fmt="clock"),
-    # battery settings
     Value("battery_control_mode", "Battery control mode", 98, options=BATTERY_CONTROL),
     Value("battery_equalization_voltage", "Battery equalization voltage", 99, "V", 0.01),
     Value("battery_absorption_voltage", "Battery absorption voltage", 100, "V", 0.01),
@@ -235,7 +220,6 @@ VALUES: list[Value] = [
     Value("smart_load_off_soc", "Smart load off SoC", 135, "%"),
     Value("smart_load_on_voltage", "Smart load on voltage", 136, "V", 0.01),
     Value("smart_load_on_soc", "Smart load on SoC", 137, "%"),
-    # grid and work mode settings
     Value("grid_voltage_setting", "Grid voltage setting", 138, options=GRID_VOLTAGES),
     Value("generator_min_pv_power", "Generator min PV power", 139, "W"),
     Value("charging_signal", "Charging signal", 140, options=CHARGING_SIGNALS),
@@ -260,30 +244,25 @@ VALUES: list[Value] = [
     Value("export_asymmetry", "Export asymmetry", 237),
     Value("pv_power_limit", "PV power limit", 340, "W"),
     Value("mppt_scanning", "MPPT scanning word", 341),
-    # BMS
     Value("bms_max_charge_current", "BMS max charge current", 218, "A"),
     Value("bms_max_discharge_current", "BMS max discharge current", 219, "A"),
     Value("bms_alarm", "BMS alarm word", 220),
     Value("bms_fault", "BMS fault word", 221),
     Value("bms_other", "BMS other word", 222),
     Value("bms_type", "BMS type", 223, options=BMS_TYPES),
-    # energy and state
     Value("daily_generator", "Generator energy today", 536, "kWh", 0.1),
     Value("total_generator", "Generator energy total", 537, "kWh", 0.1, words=2),
     Value("relay_generator", "Generator relay", 552, mask=0x08),
     Value("device_alarm", "Alarm word", 553, words=2),
     Value("fault_1", "Fault word 1", 555, words=2),
     Value("fault_2", "Fault word 2", 557, words=2),
-    # battery
     Value("battery_corrected_capacity", "Battery corrected capacity", 592, "Ah"),
-    # external CTs and the grid side
     *_phases("external_ct_current", "External CT current", 613, "A", 0.01, True),
     *_phases("external_ct_power", "External CT power", 616, "W", signed=True),
     Value("external_ct_power", "External CT power", 619, "W", signed=True),
     Value("grid_power_factor", "Grid power factor", 621, "%", 0.1),
     *_phases("grid_side_power", "Grid side power", 622, "W", signed=True),
     Value("grid_side_power", "Grid side power", 625, "W", signed=True),
-    # UPS, generator port, PV3/4
     *_phases("ups_power", "UPS load power", 640, "W", signed=True),
     *_phases("generator_voltage", "Generator voltage", 661, "V", 0.1),
     *_phases("generator_power", "Generator power", 664, "W", signed=True),
@@ -295,23 +274,19 @@ VALUES: list[Value] = [
 ]
 BY_KEY = {v.key: v for v in VALUES}
 
-# what the device page can change: every setting of the map, with the dangerous ones.  Left out: readings,
-# identity, the clock (three registers) and the Modbus address (a new one ends the link).  The ranges fit the
-# register, they do not protect anything.  A maximum is a number or RATED (what the inverter reports).
-# _WORD is the whole 16-bit register: the raw words (bit fields included) and the values with no tighter range.
 class _RatedPower:
     """Sentinel: use the inverter's own rated power (registers 20/21)."""
 
 
 RATED = _RatedPower()
-DEFAULT_RATED_W = 20000  # fallback when the inverter has not reported its rated power
+DEFAULT_RATED_W = 20000
 _BATTERY_V = (0, 100, 0.01)
 _SOC = (0, 100, 1)
 _WORD = (0, 0xFFFF, 1)
 _AMPS = (0, 2000, 1)
 _POWER = (0, RATED, 100)
 _HOURS = (0, 24, 0.1)
-NUMBERS: dict[str, tuple[float, float | _RatedPower, float]] = {  # key: (min, max, step)
+NUMBERS: dict[str, tuple[float, float | _RatedPower, float]] = {
     "max_sell_power": _POWER,
     "zero_export_power": (0, 10000, 1),
     "battery_max_charge_current": _AMPS,
@@ -322,7 +297,6 @@ NUMBERS: dict[str, tuple[float, float | _RatedPower, float]] = {  # key: (min, m
     **{f"program_{i}_power": _POWER for i in range(1, 7)},
     **{f"program_{i}_soc": _SOC for i in range(1, 7)},
     **{f"program_{i}_voltage": _BATTERY_V for i in range(1, 7)},
-    # battery chemistry and voltages
     "battery_capacity": _WORD,
     "battery_equalization_voltage": _BATTERY_V,
     "battery_absorption_voltage": _BATTERY_V,
@@ -339,7 +313,6 @@ NUMBERS: dict[str, tuple[float, float | _RatedPower, float]] = {  # key: (min, m
     "battery_shutdown_soc": _SOC,
     "battery_restart_soc": _SOC,
     "grid_charge_start_voltage": _BATTERY_V,
-    # generator and smart load
     "generator_operating_time": _HOURS,
     "generator_cooling_time": _HOURS,
     "generator_charge_start_voltage": _BATTERY_V,
@@ -351,7 +324,6 @@ NUMBERS: dict[str, tuple[float, float | _RatedPower, float]] = {  # key: (min, m
     "smart_load_off_soc": _SOC,
     "smart_load_on_voltage": _BATTERY_V,
     "smart_load_on_soc": _SOC,
-    # grid protection and limits
     "grid_protection_voltage_high": (0, 500, 0.1),
     "grid_protection_voltage_low": (0, 500, 0.1),
     "grid_protection_frequency_high": (0, 100, 0.01),
@@ -362,7 +334,6 @@ NUMBERS: dict[str, tuple[float, float | _RatedPower, float]] = {  # key: (min, m
     "grid_max_import_power": (0, 655350, 10),
     "pv_power_limit": _WORD,
     "self_check_time": _WORD,
-    # raw words
     "generator_charge": _WORD,
     "generator_flag": _WORD,
     "special_functions": _WORD,
@@ -373,7 +344,6 @@ NUMBERS: dict[str, tuple[float, float | _RatedPower, float]] = {  # key: (min, m
     "mppt_scanning": _WORD,
 }
 SELECTS: dict[str, dict[int, str]] = {
-    # these Values have no options: giving them some would change their detail sensors
     "work_mode": WORK_MODES,
     "time_of_use": {0: "disabled", 0xFF: "all week", 0x3F: "weekdays", 0xC1: "weekend"},
     **{f"program_{i}_charge": {0: "disabled", 1: "grid", 2: "generator", 3: "both"} for i in range(1, 7)},
@@ -385,23 +355,19 @@ SELECTS: dict[str, dict[int, str]] = {
         )
     },
 }
-# selects that own only some bits of their register: the shown option is (raw & mask), a write keeps the other bits.
-# A program's charge register: bit 0 grid, bit 1 generator; firmware sets other bits (4 seen on a SUN-8K-SG05LP1).
 SELECT_MASKS = {f"program_{i}_charge": 0x03 for i in range(1, 7)}
-# selects with an enable bit: with it clear the option is "disabled" whatever the other bits say, and choosing
-# "disabled" clears only that bit.  Time of Use: bit 0 = enabled, bits 1-7 = Monday to Sunday.
 SELECT_ENABLE = {"time_of_use": 0x01}
 TIMES = [f"program_{i}_time" for i in range(1, 7)]
 ON_OFF_SWITCHES = ["solar_sell"]
 
-PROGRAM_CHARGE = BY_KEY["program_1_charge"].reg  # six consecutive registers
+PROGRAM_CHARGE = BY_KEY["program_1_charge"].reg
 REG_GRID_CHARGE = BY_KEY["grid_charge"].reg
 REG_RELAY = BY_KEY["relay_status"].reg
 SERIAL_REG, SERIAL_WORDS = 3, 5
 ALARM_REGS = range(553, 559)
 DEVICE_TYPE_REG = BY_KEY["device_type"].reg
 STATE = Value("state", "State", 500, options=STATES)
-VERIFIED_DEVICE_TYPES = {5, 0x500}  # LV 3-phase hybrid
+VERIFIED_DEVICE_TYPES = {5, 0x500}
 
 
 def _signed(raw: int) -> int:
@@ -478,7 +444,6 @@ def decode_serial(regs: dict[int, int]) -> str | None:
     return text.strip("\x00 ") or None
 
 
-# firmware as the Deye app shows it: hex words joined by "-"
 FIRMWARE = {"main": (14, 15, 11), "hmi": (17, 18), "protocol": (2,)}
 
 
@@ -521,10 +486,9 @@ class RegisterMap:
     state: Value
     alarm_regs: range
     relay_reg: int
-    relay_mask: int  # the bits of relay_reg that say the grid relay is closed
-    phases: int  # the grid phases the summary sensors show
-    verified: bool  # checked on a real logger
-    # the summary sensors' registers where they are not the key of the same name: summary key -> map key
+    relay_mask: int
+    phases: int
+    verified: bool
     summary_keys: dict[str, str] = field(default_factory=dict)
     times: list[str] = field(default_factory=lambda: list(TIMES))
     on_off_switches: list[str] = field(default_factory=lambda: list(ON_OFF_SWITCHES))
@@ -539,7 +503,7 @@ class RegisterMap:
 
     @property
     def program_charge(self) -> int:
-        return self.by_key["program_1_charge"].reg  # six consecutive registers
+        return self.by_key["program_1_charge"].reg
 
     @property
     def grid_charge_reg(self) -> int:
@@ -557,38 +521,30 @@ THREE_PHASE = RegisterMap(
     relay_mask=GRID_RELAY_BIT, phases=3, verified=True,
 )
 
-# The single-phase hybrid map (SUN-*K-SG0*LP1): the addresses, scales and texts of ha-solarman's deye_hybrid
-# (Deye MODBUS RTU V118).  L2 is the second leg of the split-phase (US) models; 0 elsewhere.  The keys are the
-# 3-phase map's where the meaning is the same, so the summary sensors and the controls keep their ids.
-# 160/161 and 167/168 are the inverter's own GRID terminal (its internal CT), not the grid connection: 0 while the
-# house runs from the grid past the inverter, minus the inverter's output while it feeds back (issue 13).  The grid
-# connection is 169 (the total) and the external CT (162, 170-172).
 _1P_LIVE: list[tuple[int, int]] = [
-    (160, 16),  # grid, external CT and inverter currents, generator power, grid / CT / inverter powers
-    (176, 15),  # load powers and currents, generator voltage, battery temperature, voltage, SoC, PV1-4 power,
-                # battery power
+    (160, 16),
+    (176, 15),
 ]
 _1P_FAST: list[tuple[int, int]] = [
-    (70, 16),   # daily / total battery, grid and load energy, grid frequency
-    (86, 12),   # total load energy, DC / AC temperature, total PV
-    (101, 16),  # alarm and fault words, daily PV, PV1-4 voltage and current
-    (150, 10),  # grid, inverter and load voltages
-    (191, 4),   # battery current, load and inverter frequency, grid relay
+    (70, 16),
+    (86, 12),
+    (101, 16),
+    (150, 10),
+    (191, 4),
 ]
 _1P_SLOW: list[tuple[int, int]] = [
-    (0, 8),     # device type, Modbus address, protocol version, inverter serial (ASCII)
-    (10, 15),   # firmware versions, rated power, MPPTs and phases, self-check time, inverter clock
-    (59, 1),    # device state
-    (200, 16),  # battery settings
-    (216, 16),  # battery SoC / voltage limits, generator and grid charging
-    (232, 16),  # grid charge enable, smart load, work mode, solar sell
-    (248, 16),  # Time of Use, the six programs' times, powers, voltages
-    (264, 16),  # the six programs' voltages, SoC and charge flags
-    (280, 14),  # special functions, grid protection limits, peak shaving
-    (312, 15),  # BMS limits and readings, alarm and fault words, BMS type, AC coupling
+    (0, 8),
+    (10, 15),
+    (59, 1),
+    (200, 16),
+    (216, 16),
+    (232, 16),
+    (248, 16),
+    (264, 16),
+    (280, 14),
+    (312, 15),
 ]
 _1P_VALUES: list[Value] = [
-    # identity / state
     Value("rated_power", "Rated power", 16, "W", 0.1, words=2),
     Value("device_state", "Device state", 59),
     Value("relay_status", "Relay status", 194),
@@ -598,7 +554,6 @@ _1P_VALUES: list[Value] = [
     Value("phases", "Phases", 18, mask=0x000F),
     Value("self_check_time", "Self-check time", 21, "s"),
     Value("inverter_clock", "Inverter clock", 22, fmt="clock"),
-    # PV
     Value("pv1_power", "PV1 power", 186, "W"),
     Value("pv2_power", "PV2 power", 187, "W"),
     Value("pv3_power", "PV3 power", 188, "W"),
@@ -611,7 +566,6 @@ _1P_VALUES: list[Value] = [
     Value("pv3_current", "PV3 current", 114, "A", 0.1),
     Value("pv4_voltage", "PV4 voltage", 115, "V", 0.1),
     Value("pv4_current", "PV4 current", 116, "A", 0.1),
-    # grid port (internal CTs): import > 0, export < 0
     *_phases("grid_voltage", "Grid voltage", 150, "V", 0.1, phases=2),
     Value("grid_voltage", "Grid voltage", 152, "V", 0.1),
     *_phases("grid_port_current", "Grid port current", 160, "A", 0.01, True, phases=2),
@@ -621,23 +575,19 @@ _1P_VALUES: list[Value] = [
     *_phases("external_ct_current", "External CT current", 162, "A", 0.01, True, phases=2),
     *_phases("external_ct_power", "External CT power", 170, "W", signed=True, phases=2),
     Value("external_ct_power", "External CT power", 172, "W", signed=True),
-    # inverter output
     *_phases("inverter_voltage", "Inverter voltage", 154, "V", 0.1, phases=2),
     Value("inverter_voltage", "Inverter voltage", 156, "V", 0.1),
     *_phases("inverter_current", "Inverter current", 164, "A", 0.01, True, phases=2),
     *_phases("inverter_power", "Inverter power", 173, "W", signed=True, phases=2),
     Value("inverter_power", "Inverter power", 175, "W", signed=True),
     Value("inverter_frequency", "Inverter frequency", 193, "Hz", 0.01),
-    # load port (the whole house)
     *_phases("load_voltage", "Load voltage", 157, "V", 0.1, phases=2),
     *_phases("load_power", "Load power", 176, "W", signed=True, phases=2),
     Value("load_power", "Load power", 178, "W", signed=True),
     *_phases("load_current", "Load current", 179, "A", 0.01, True, phases=2),
     Value("load_frequency", "Load frequency", 192, "Hz", 0.01),
-    # generator port
     Value("generator_power", "Generator power", 166, "W"),
     Value("generator_voltage", "Generator voltage", 181, "V", 0.1),
-    # battery: discharge > 0, charge < 0
     Value("battery_temperature", "Battery temperature", 182, "°C", 0.1, offset=1000),
     Value("battery_voltage", "Battery voltage", 183, "V", 0.01),
     Value("battery_soc", "Battery SoC", 184, "%"),
@@ -645,14 +595,13 @@ _1P_VALUES: list[Value] = [
     Value("battery_current", "Battery current", 191, "A", 0.01, True),
     Value("dc_temperature", "DC temperature", 90, "°C", 0.1, offset=1000),
     Value("ac_temperature", "AC temperature", 91, "°C", 0.1, offset=1000),
-    # energy (kWh)
     Value("daily_charge", "Battery charge today", 70, "kWh", 0.1),
     Value("daily_discharge", "Battery discharge today", 71, "kWh", 0.1),
     Value("total_charge", "Battery charge total", 72, "kWh", 0.1, words=2),
     Value("total_discharge", "Battery discharge total", 74, "kWh", 0.1, words=2),
     Value("daily_import", "Grid import today", 76, "kWh", 0.1),
     Value("daily_export", "Grid export today", 77, "kWh", 0.1),
-    Value("total_import", "Grid import total", 78, "kWh", 0.1, words=2, high=80),  # 79 is the grid frequency
+    Value("total_import", "Grid import total", 78, "kWh", 0.1, words=2, high=80),
     Value("total_export", "Grid export total", 81, "kWh", 0.1, words=2),
     Value("daily_load", "Consumption today (inverter)", 84, "kWh", 0.1),
     Value("total_load", "Consumption total", 85, "kWh", 0.1, words=2),
@@ -661,7 +610,6 @@ _1P_VALUES: list[Value] = [
     Value("device_alarm", "Alarm word", 101, words=2),
     Value("fault_1", "Fault word 1", 103, words=2),
     Value("fault_2", "Fault word 2", 105, words=2),
-    # battery settings
     Value("battery_control_mode", "Battery control mode", 200, options=BATTERY_CONTROL),
     Value("battery_equalization_voltage", "Battery equalization voltage", 201, "V", 0.01),
     Value("battery_absorption_voltage", "Battery absorption voltage", 202, "V", 0.01),
@@ -698,12 +646,11 @@ _1P_VALUES: list[Value] = [
     Value("smart_load_off_soc", "Smart load off SoC", 237, "%"),
     Value("smart_load_on_voltage", "Smart load on voltage", 238, "V", 0.01),
     Value("smart_load_on_soc", "Smart load on SoC", 239, "%"),
-    # grid and work mode settings
     Value("generator_min_pv_power", "Generator min PV power", 241, "W"),
     Value("charging_signal", "Charging signal", 242, options=CHARGING_SIGNALS),
     Value("energy_pattern", "Energy pattern", 243, options=ENERGY_PATTERNS),
     Value("work_mode", "Work mode", 244),
-    Value("work_mode_name", "Work mode name", 244, options=WORK_MODES),  # the same register, as text
+    Value("work_mode_name", "Work mode name", 244, options=WORK_MODES),
     Value("max_sell_power", "Max sell power", 245, "W"),
     Value("solar_sell", "Solar sell", 247),
     Value("time_of_use", "Time of use", 248),
@@ -723,7 +670,6 @@ _1P_VALUES: list[Value] = [
     Value("generator_grid_side", "Generator grid side", 291),
     Value("generator_peak_shaving_power", "Generator peak shaving power", 292, "W"),
     Value("grid_peak_shaving_power", "Grid peak shaving power", 293, "W"),
-    # BMS
     Value("bms_charge_voltage", "BMS charge voltage", 312, "V", 0.01),
     Value("bms_discharge_voltage", "BMS discharge voltage", 313, "V", 0.01),
     Value("bms_charge_current_limit", "BMS charge current limit", 314, "A"),
@@ -744,11 +690,10 @@ SINGLE_PHASE = RegisterMap(
     name="single-phase hybrid (deye_hybrid)", live=_1P_LIVE, fast=_1P_FAST, slow=_1P_SLOW, values=_1P_VALUES,
     numbers={key: limits for key, limits in NUMBERS.items() if key in _1P_KEYS},
     selects={key: options for key, options in SELECTS.items() if key in _1P_KEYS},
-    firmware={"main": (13, 12, 11), "hmi": (14, 10), "protocol": (2,)},  # control board, communication board
+    firmware={"main": (13, 12, 11), "hmi": (14, 10), "protocol": (2,)},
     state=Value("state", "State", 59, options=STATES), alarm_regs=range(101, 107),
-    relay_reg=194, relay_mask=0xFFFF,  # 194 is the grid relay as a whole: non-zero = closed
+    relay_reg=194, relay_mask=0xFFFF,
     phases=1, verified=False,
-    # one phase: phase A is the grid connection, the total and the external CT
     summary_keys={"grid_power_l1": "grid_power", "grid_current_l1": "external_ct_current_l1"},
 )
 SINGLE_PHASE_TYPES = {3, 0x300}

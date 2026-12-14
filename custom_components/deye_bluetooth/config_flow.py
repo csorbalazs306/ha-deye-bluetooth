@@ -22,7 +22,7 @@ class DeyeBluetoothConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 2
 
     def __init__(self) -> None:
-        self._found: dict[str, str] = {}  # address -> name
+        self._found: dict[str, str] = {}
 
     async def async_step_bluetooth(self, info: BluetoothServiceInfoBleak) -> ConfigFlowResult:
         await self.async_set_unique_id(info.address.upper())
@@ -34,7 +34,6 @@ class DeyeBluetoothConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             address = user_input[CONF_ADDRESS].upper()
-            # not raising: a waiting discovery of this logger must not block adding it by hand
             await self.async_set_unique_id(address, raise_on_progress=False)
             self._abort_if_unique_id_configured()
             return self.async_create_entry(title=f"Deye logger {self._found.get(address, address)}",
@@ -69,7 +68,7 @@ class _IntBox(selector.NumberSelector):
     """A number input box, never a slider, that stores an int."""
 
     def __call__(self, data: Any) -> int:
-        value = super().__call__(data)  # float, already checked against min/max
+        value = super().__call__(data)
         if not value.is_integer():
             raise vol.Invalid("must be a whole number")
         return int(value)
@@ -77,8 +76,6 @@ class _IntBox(selector.NumberSelector):
 
 def _validator(option: o.Option):
     if option.low is not None:
-        # plain vol.Range serialises to a number selector with min+max, whose
-        # default mode is "slider"; an explicit box keeps every field editable
         return _IntBox(
             selector.NumberSelectorConfig(
                 min=option.low, max=option.high, step=1, mode=selector.NumberSelectorMode.BOX
@@ -109,7 +106,7 @@ def _errors(flat: Mapping[str, Any]) -> dict[str, str]:
     if not (_UUID.fullmatch(flat[o.WRITE_CHAR]) and _UUID.fullmatch(flat[o.NOTIFY_CHAR])):
         return {"base": "bad_uuid"}
     if flat[o.STALE_S] < flat[o.SCAN_S] or flat[o.STALE_S] < flat[o.LIVE_S] or flat[o.SETTINGS_STALE_S] < flat[o.SETTINGS_S]:
-        return {"base": "stale_too_short"}  # values would go unavailable between two polls
+        return {"base": "stale_too_short"}
     return {}
 
 
@@ -124,7 +121,7 @@ class DeyeBluetoothOptionsFlow(OptionsFlowWithReload):
         current: Mapping[str, Any] = self.config_entry.options
         errors: dict[str, str] = {}
         if user_input is not None:
-            current = {key: value for group in user_input.values() for key, value in group.items()}  # flat in the entry
+            current = {key: value for group in user_input.values() for key, value in group.items()}
             errors = _errors(current)
             if not errors:
                 return self.async_create_entry(data=dict(current))
