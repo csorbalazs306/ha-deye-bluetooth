@@ -430,9 +430,12 @@ def decode_value(v: Value, regs: dict[int, int]) -> float | int | str | None:
 
 def encode_value(v: Value, value: float) -> int:
     """The register word of a number: the opposite of decode_value."""
-    if not isfinite(value):
-        raise ValueError(f"{v.key}: {value} is not a finite number")
-    raw = round(value / v.scale) + v.offset
+    try:
+        if not isfinite(value):
+            raise ValueError(f"{v.key}: {value} is not a finite number")
+        raw = round(value / v.scale) + v.offset
+    except OverflowError:
+        raise ValueError(f"{v.key}: {value} is out of range") from None
     low, high = (-0x8000, 0x7FFF) if v.signed else (0, 0xFFFF)
     if not low <= raw <= high:
         raise ValueError(f"{v.key}: {value} is register word {raw}")

@@ -260,9 +260,11 @@ class RegistersTest(unittest.TestCase):
         comp = r.BY_KEY["battery_temperature_compensation"]
         with self.assertRaises(ValueError):
             r.encode_value(soc, 65536)
-        for bad in (float("nan"), float("inf"), float("-inf")):
+        for bad in (float("nan"), float("inf"), float("-inf"), 10**400):
             with self.assertRaises(ValueError):
                 r.encode_value(soc, bad)
+        with self.assertRaises(ValueError):
+            r.encode_value(r.BY_KEY["battery_float_voltage"], 1e308)
         self.assertEqual(r.encode_value(soc, 65535), 0xFFFF)
         for bad in (-32769, 32768):
             with self.assertRaises(ValueError):

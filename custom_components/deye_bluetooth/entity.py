@@ -115,6 +115,7 @@ class DeyeEntity(CoordinatorEntity[DeyeCoordinator]):
     live = False
     settings = False
     writes_on_seen_change = False
+    updates_on_any_poll = False
     _was_available: bool | None = None
     _seen: tuple | None = None
 
@@ -145,7 +146,9 @@ class DeyeEntity(CoordinatorEntity[DeyeCoordinator]):
             super()._handle_coordinator_update()
             return
         seen = self._seen_value()
-        if (coordinator.slow_poll if self.settings else coordinator.full_poll):
+        if (coordinator.slow_poll if self.settings else coordinator.full_poll) or (
+            self.updates_on_any_poll and (coordinator.slow_poll or coordinator.full_poll)
+        ):
             self._seen = seen
             self._was_available = self.available
             super()._handle_coordinator_update()

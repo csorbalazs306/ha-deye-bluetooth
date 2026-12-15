@@ -83,6 +83,17 @@ async def test_state_sensor_attributes_update_on_a_failed_live_poll(hass: HomeAs
     assert state.attributes["last_error"] == "no reply (test)"
 
 
+async def test_state_sensor_updates_on_a_slow_only_poll(hass: HomeAssistant, clock) -> None:
+    entry = await _add(hass, scan_interval=600, settings_interval=60, stale_after=600, settings_stale_after=900)
+    coordinator, link = entry.runtime_data, entry.runtime_data.link
+    link.regs[500] = 2
+    clock[0] += 60
+    await _refresh(hass, coordinator)
+    assert not coordinator.full_poll
+    assert coordinator.slow_poll
+    assert hass.states.get("sensor.deye_inverter_state").state == "normal"
+
+
 async def test_the_first_failure_after_an_out_of_range_spell_waits_two_seconds(hass: HomeAssistant, clock) -> None:
     entry = await _add(hass)
     coordinator, link = entry.runtime_data, entry.runtime_data.link

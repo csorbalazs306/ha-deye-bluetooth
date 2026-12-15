@@ -103,6 +103,7 @@ class StateSensor(DetailEntity, SensorEntity):
 
     _attr_name = "State"
     writes_on_seen_change = True
+    updates_on_any_poll = True
 
     def __init__(self, coordinator: DeyeCoordinator) -> None:
         super().__init__(coordinator, "state", "sensor")
