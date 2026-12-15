@@ -18,7 +18,8 @@
   "options": {
     "error": {
       "bad_uuid": "A characteristic is not a valid UUID.",
-      "stale_too_short": "A stale limit is shorter than its poll interval: values would go unavailable between polls."
+      "stale_too_short": "A stale limit is shorter than its poll interval: values would go unavailable between polls.",
+      "scan_too_short": "The poll interval cannot be shorter than the live interval."
     },
     "step": {
       "init": {
@@ -35,10 +36,11 @@
               "link_alert_after": "Alert after no answer for (s)"
             },
             "data_description": {
-              "live_interval": "Grid currents and powers, and the load. Each change is a recorder row.",
-              "scan_interval": "Grid voltages, battery, PV, inverter, energy counters.",
+              "live_interval": "Grid currents and powers, load, battery SoC and power, and PV1-4 powers. Each change is a recorder row.",
+              "scan_interval": "Grid voltages, the remaining battery and PV readings, inverter, energy counters.",
               "settings_interval": "Identity and settings registers.",
               "stale_after": "Older values are unavailable, so nothing acts on them.",
+              "settings_stale_after": "Older settings values are unavailable.",
               "link_alert_after": "A Repairs issue when the logger has not answered this long; 0 turns it off. The logger has no pairing or password, so a long silence can also mean another device holds it."
             }
           },
@@ -49,7 +51,8 @@
               "write_attempts": "Write attempts"
             },
             "data_description": {
-              "allow_writes": "Off: read-only. On: every setting can be changed, including grid protection and battery voltages, with no safety checks. Wrong values can damage equipment or break grid rules. Every write is read back; only changed registers are written."
+              "allow_writes": "Off: read-only. On: every setting can be changed, including grid protection and battery voltages, with no safety checks. Wrong values can damage equipment or break grid rules. Every write is read back; only changed registers are written.",
+              "write_attempts": "How many times a write is tried when the link drops; each write is read back."
             }
           },
           "link": {
@@ -64,7 +67,10 @@
               "notify_characteristic": "Notify characteristic UUID"
             },
             "data_description": {
+              "modbus_slave": "Modbus address of the inverter (1-247).",
               "max_read": "Longer reads are split. The verified logger drops the link above 16.",
+              "reply_timeout": "Seconds to wait for the logger's reply to each command.",
+              "connect_attempts": "Connection attempts before a poll fails.",
               "write_characteristic": "If the logger lacks this one, the pair that answers is found and saved here.",
               "notify_characteristic": "Saved together with the write characteristic when a pair is found."
             }

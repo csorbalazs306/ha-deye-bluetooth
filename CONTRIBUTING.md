@@ -21,7 +21,7 @@ git clone https://github.com/csorbalazs306/ha-deye-bluetooth.git
 cd ha-deye-bluetooth
 python3.14 -m venv .venv
 . .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements_test.txt ruff
+pip install -r requirements_test.txt
 ```
 
 Home Assistant itself is not needed: `pytest-homeassistant-custom-component` brings the test harness. Bluetooth is
@@ -39,9 +39,11 @@ pytest
 
 - `tests/test_pure.py` loads `protocol.py` and `registers.py` directly, without Home Assistant. Add a test there for
   every framing or decoding change.
-- The other tests set the integration up in a real Home Assistant with the fake link: `tests/test_integration.py`
-  (setup, entities, services, writes), `tests/test_config_flow.py` (the options page and the discovery flow),
-  `tests/test_link.py` (the BLE console, with a fake GATT) and `tests/test_polling.py` (polls, backoff, availability).
+- The other tests set the integration up in a real Home Assistant: `tests/test_integration.py` (setup, entities,
+  services, writes), `tests/test_config_flow.py` (the options page and the discovery flow), `tests/test_link.py` (the
+  BLE console, with a fake GATT), `tests/test_polling.py` (polls, backoff, availability) and `tests/test_migration.py`
+  (entry migration). `tests/test_simulated_integration.py` and `tests/test_simulated_link.py` run the real link and
+  coordinator over Home Assistant's Bluetooth stack against the simulated logger in `tests/simulator.py`.
   Add a test to the file of its topic for every entity, option or service change, and assert the value or the write,
   not only that the entity exists. The fixtures and the fake link are in `tests/conftest.py` and `tests/support.py`.
 

@@ -55,6 +55,12 @@ async def test_a_stale_limit_shorter_than_the_live_interval_is_refused(hass: Hom
     assert result["errors"] == {"base": "stale_too_short"}
 
 
+async def test_a_scan_interval_shorter_than_the_live_interval_is_refused(hass: HomeAssistant) -> None:
+    entry = await _add(hass)
+    result = await _options(hass, entry, scan_interval=10, live_interval=15)
+    assert result["errors"] == {"base": "scan_too_short"}
+
+
 async def test_flow_gives_the_second_logger_its_own_prefix(hass: HomeAssistant) -> None:
     await _add(hass)
     info = MagicMock(address=ADDRESS_2, service_uuids=[SERVICE_UUID])
@@ -118,6 +124,7 @@ async def test_removed_limits_stay_gone_for_a_legacy_entry(hass: HomeAssistant) 
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
     assert REMOVED_OPTIONS.isdisjoint(entry.options)
+    assert entry.options[o.WRITES] is True
     assert entry.version == 2
     assert entry.runtime_data.option(o.SCAN_S) == 15
     assert hass.states.get("number.deye_inverter_battery_low_soc").attributes["min"] == 0

@@ -114,8 +114,9 @@ class DeyeEntity(CoordinatorEntity[DeyeCoordinator]):
     _attr_has_entity_name = True
     live = False
     settings = False
+    writes_on_seen_change = False
     _was_available: bool | None = None
-    _seen: tuple[bool, frozenset[int]] | None = None
+    _seen: tuple | None = None
 
     def __init__(self, coordinator: DeyeCoordinator, key: str, platform: str, suffix: str) -> None:
         super().__init__(coordinator)
@@ -130,9 +131,12 @@ class DeyeEntity(CoordinatorEntity[DeyeCoordinator]):
             serial_number=r.decode_serial(coordinator.data),
         )
 
+    def _seen_value(self) -> tuple:
+        return (self.coordinator.last_update_success, self.coordinator.fresh_blocks)
+
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        self._seen = (self.coordinator.last_update_success, self.coordinator.fresh_blocks)
+        self._seen = self._seen_value()
         self._was_available = self.available
 
     def _handle_coordinator_update(self) -> None:
@@ -140,7 +144,7 @@ class DeyeEntity(CoordinatorEntity[DeyeCoordinator]):
         if self.live:
             super()._handle_coordinator_update()
             return
-        seen = (coordinator.last_update_success, coordinator.fresh_blocks)
+        seen = self._seen_value()
         if (coordinator.slow_poll if self.settings else coordinator.full_poll):
             self._seen = seen
             self._was_available = self.available
@@ -150,7 +154,7 @@ class DeyeEntity(CoordinatorEntity[DeyeCoordinator]):
             return
         self._seen = seen
         available = self.available
-        if available != self._was_available:
+        if self.writes_on_seen_change or available != self._was_available:
             self._was_available = available
             super()._handle_coordinator_update()
 
@@ -173,6 +177,7 @@ class ValueEntity(DetailEntity):
         super().__init__(coordinator, value.key, platform, unique_key)
         self._value = value
         self._attr_name = value.name
+        self.live = value.reg in coordinator.map.live_regs
         self.settings = value.reg in coordinator.map.slow_regs
 
     @property

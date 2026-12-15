@@ -89,8 +89,11 @@ class Logger:
             )
         return collection
 
+    def _characteristic(self, role: str, default: str) -> str:
+        return next((uuid for uuid, props in self.characteristics.items() if role in props), default)
+
     def receive(self, link: LoggerClient, uuid: str, payload: bytes) -> None:
-        if uuid != p.WRITE_CHAR:
+        if uuid != self._characteristic("write", p.WRITE_CHAR):
             return
         command = payload.decode("ascii").strip()
         self.sent.append(command)
@@ -210,8 +213,11 @@ class LoggerClient(BaseBleakClient):
         self._logger.receive(self, characteristic.uuid, bytes(data))
 
     def deliver(self, text: str) -> None:
-        callback = self._callbacks.get(p.NOTIFY_CHAR)
-        if self._logger is not None and callback is not None:
+        logger = self._logger
+        if logger is None:
+            return
+        callback = self._callbacks.get(logger._characteristic("notify", p.NOTIFY_CHAR))
+        if callback is not None:
             callback(bytearray(text.encode("ascii")))
 
     def drop(self) -> None:

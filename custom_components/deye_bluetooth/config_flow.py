@@ -107,6 +107,8 @@ def _errors(flat: Mapping[str, Any]) -> dict[str, str]:
         return {"base": "bad_uuid"}
     if flat[o.STALE_S] < flat[o.SCAN_S] or flat[o.STALE_S] < flat[o.LIVE_S] or flat[o.SETTINGS_STALE_S] < flat[o.SETTINGS_S]:
         return {"base": "stale_too_short"}
+    if flat[o.SCAN_S] < flat[o.LIVE_S]:
+        return {"base": "scan_too_short"}
     return {}
 
 

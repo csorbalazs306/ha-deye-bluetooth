@@ -1,4 +1,6 @@
 """The integration set up over the simulated Bluetooth link: the coordinator, the entities and the services."""
+from unittest.mock import AsyncMock, patch
+
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -89,7 +91,8 @@ async def test_write_is_retried_after_the_link_drops(hass: HomeAssistant, logger
     logger = Logger({6: 0})
     logger.fail_next("write", DROP)
     entry = await _start(hass, logger_proxy, logger, writes=True)
-    await _write(hass, 6, 77)
+    with patch("custom_components.deye_bluetooth.asyncio.sleep", new=AsyncMock()):
+        await _write(hass, 6, 77)
     assert logger.registers[6] == 77
     assert sum(command.startswith("AT+INVDATA=11,") for command in logger.sent) == 2
     assert entry.state is ConfigEntryState.LOADED

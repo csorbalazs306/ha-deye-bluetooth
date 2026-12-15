@@ -102,9 +102,13 @@ class StateSensor(DetailEntity, SensorEntity):
     """
 
     _attr_name = "State"
+    writes_on_seen_change = True
 
     def __init__(self, coordinator: DeyeCoordinator) -> None:
         super().__init__(coordinator, "state", "sensor")
+
+    def _seen_value(self) -> tuple:
+        return (*super()._seen_value(), self.coordinator.failures, self.coordinator.last_error)
 
     @property
     def native_value(self):

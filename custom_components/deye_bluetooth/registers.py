@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from math import isfinite
 
 LIVE: list[tuple[int, int]] = [
     (588, 3),
@@ -429,6 +430,8 @@ def decode_value(v: Value, regs: dict[int, int]) -> float | int | str | None:
 
 def encode_value(v: Value, value: float) -> int:
     """The register word of a number: the opposite of decode_value."""
+    if not isfinite(value):
+        raise ValueError(f"{v.key}: {value} is not a finite number")
     raw = round(value / v.scale) + v.offset
     low, high = (-0x8000, 0x7FFF) if v.signed else (0, 0xFFFF)
     if not low <= raw <= high:

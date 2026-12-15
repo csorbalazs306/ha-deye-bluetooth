@@ -1,4 +1,6 @@
 """The real link against the simulated logger: every way the console fails, and the ways it recovers."""
+import asyncio
+
 import pytest
 from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
@@ -86,6 +88,15 @@ async def test_scan_finds_the_console_when_the_configured_characteristics_are_mi
     assert await link.read(5, 1) == [1234]
 
 
+async def test_custom_console_characteristics_on_the_logger(hass: HomeAssistant, logger_proxy: Proxy) -> None:
+    logger = Logger({5: 1234})
+    logger.characteristics = {OTHER_WRITE: ("write",), OTHER_NOTIFY: ("notify",)}
+    logger_proxy.hear(logger)
+    link = _link(write_char=OTHER_WRITE, notify_char=OTHER_NOTIFY)
+    await link.connect(_device(hass))
+    assert await link.read(5, 1) == [1234]
+
+
 async def test_link_dropped_while_the_scan_probes_the_console(hass: HomeAssistant, logger_proxy: Proxy) -> None:
     logger = Logger()
     logger.fail_next("handshake", DROP)
@@ -101,7 +112,7 @@ async def test_disconnect_that_never_finishes_is_abandoned(hass: HomeAssistant, 
     logger = Logger()
     logger.disconnect_hangs = True
     logger_proxy.hear(logger)
-    link = _link()
+    link = _link(reply_timeout=0.01)
     await link.connect(_device(hass))
     try:
         await link.close()
@@ -109,6 +120,7 @@ async def test_disconnect_that_never_finishes_is_abandoned(hass: HomeAssistant, 
         assert logger.disconnects == 1
     finally:
         logger.hold_disconnect.set()
+        await asyncio.sleep(0)
 
 
 async def test_command_after_the_link_dropped_is_a_link_error(hass: HomeAssistant, logger_proxy: Proxy) -> None:

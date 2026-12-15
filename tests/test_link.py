@@ -13,17 +13,23 @@ from custom_components.deye_bluetooth.transport import Link, LinkError
 async def test_link_splits_reads_to_the_option() -> None:
     link = Link(slave=2, max_read=3, write_char=p.WRITE_CHAR, notify_char=p.NOTIFY_CHAR, reply_timeout=1, connect_attempts=1)
     sent = []
+    chunks = []
 
     async def command(payload: bytes) -> str:
         sent.append(payload)
         frame = bytes.fromhex(payload.decode().split(",")[1])
         assert frame[0] == 2
-        count = frame[5]
+        assert frame[1] == p.READ
+        address = int.from_bytes(frame[2:4], "big")
+        count = int.from_bytes(frame[4:6], "big")
+        assert 1 <= count <= 3
+        chunks.append((address, count))
         body = bytes((2, 3, 2 * count)) + bytes(2 * count)
         return "+ok=" + p._frame(body).hex()
 
     link._command = command
     assert await link.read(100, 7) == [0] * 7
+    assert chunks == [(100, 3), (103, 3), (106, 1)]
     assert len(sent) == 3
 
 
@@ -162,9 +168,14 @@ async def test_a_link_that_drops_during_the_write_leaves_no_unretrieved_exceptio
 
     gatt.write_gatt_char = drop
     unhandled = []
-    asyncio.get_running_loop().set_exception_handler(lambda _loop, context: unhandled.append(context))
-    with pytest.raises(LinkError, match="write failed"):
-        await link.read(0, 1)
-    await asyncio.sleep(0)
-    gc.collect()
-    assert unhandled == []
+    loop = asyncio.get_running_loop()
+    previous = loop.get_exception_handler()
+    loop.set_exception_handler(lambda _loop, context: unhandled.append(context))
+    try:
+        with pytest.raises(LinkError, match="write failed"):
+            await link.read(0, 1)
+        await asyncio.sleep(0)
+        gc.collect()
+        assert unhandled == []
+    finally:
+        loop.set_exception_handler(previous)

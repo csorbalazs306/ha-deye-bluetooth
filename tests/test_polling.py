@@ -68,6 +68,21 @@ async def test_a_logger_out_of_range_is_looked_for_at_every_poll(hass: HomeAssis
     assert (link.connects, coordinator.failures) == (connects + 1, 0)
 
 
+async def test_state_sensor_attributes_update_on_a_failed_live_poll(hass: HomeAssistant, clock) -> None:
+    entry = await _add(hass)
+    coordinator, link = entry.runtime_data, entry.runtime_data.link
+    state = hass.states.get("sensor.deye_inverter_state")
+    assert state.attributes["poll_failures"] == 0
+    assert state.attributes["last_error"] is None
+    link.fail_reads = True
+    clock[0] += 1
+    await _refresh(hass, coordinator)
+    state = hass.states.get("sensor.deye_inverter_state")
+    assert state.state == "standby"
+    assert state.attributes["poll_failures"] == 1
+    assert state.attributes["last_error"] == "no reply (test)"
+
+
 async def test_the_first_failure_after_an_out_of_range_spell_waits_two_seconds(hass: HomeAssistant, clock) -> None:
     entry = await _add(hass)
     coordinator, link = entry.runtime_data, entry.runtime_data.link

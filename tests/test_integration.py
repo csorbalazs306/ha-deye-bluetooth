@@ -15,6 +15,7 @@ from custom_components.deye_bluetooth import DOMAIN, FAST_GROUP, SLOW_GROUP
 from custom_components.deye_bluetooth import options as o
 from custom_components.deye_bluetooth import registers as r
 from custom_components.deye_bluetooth.diagnostics import async_get_config_entry_diagnostics
+from custom_components.deye_bluetooth.entity import duplicates as duplicate_keys
 from tests.support import (
     ADDRESS,
     ADDRESS_2,
@@ -37,17 +38,18 @@ async def test_entities_and_model(hass: HomeAssistant) -> None:
     assert hass.states.get("number.deye_inverter_max_sell_power").attributes["max"] == 5000
 
 
-async def test_battery_and_pv_powers_follow_the_live_poll(hass: HomeAssistant) -> None:
+async def test_battery_and_pv_powers_follow_the_live_poll(hass: HomeAssistant, clock) -> None:
     entry = await _add(hass)
     link, coordinator = entry.runtime_data.link, entry.runtime_data
     link.regs[590] = 1234
-    link.regs[672], link.regs[673] = 1500, 700
+    link.regs[672], link.regs[673], link.regs[674] = 1500, 700, 900
     await coordinator.async_refresh()
     await hass.async_block_till_done()
     assert not coordinator.full_poll
     assert hass.states.get("sensor.deye_battery_power").state == "1234"
     assert hass.states.get("sensor.deye_pv1_power").state == "1500"
-    assert hass.states.get("sensor.deye_pv_power").state == "2200"
+    assert hass.states.get("sensor.deye_pv_power").state == "3100"
+    assert hass.states.get("sensor.deye_inverter_pv3_power").state == "900"
 
 
 async def test_first_poll_reads_everything_right_after_a_host_reboot(hass: HomeAssistant) -> None:
@@ -360,6 +362,25 @@ async def test_config_entry_id_rejects_an_unknown_logger(hass: HomeAssistant) ->
         )
 
 
+async def test_a_failed_setup_closes_the_link(hass: HomeAssistant) -> None:
+    created = []
+    init = FakeLink.__init__
+
+    def rejecting(self, **settings) -> None:
+        init(self, **settings)
+        self.rejected.update(start for start, _ in r.LIVE + r.FAST)
+        created.append(self)
+
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=ADDRESS, data={"address": ADDRESS, "entity_prefix": "deye"},
+    )
+    entry.add_to_hass(hass)
+    with patch.object(FakeLink, "__init__", rejecting):
+        assert not await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert created and created[0].connected is False
+
+
 async def test_unload_one_of_two_closes_only_its_link(hass: HomeAssistant) -> None:
     first = await _add(hass)
     second = await _add(hass, ADDRESS_2, "deye_2")
@@ -490,7 +511,8 @@ async def test_a_detail_sensor_that_repeats_a_control_or_summary_is_disabled_by_
     assert hass.states.get("sensor.deye_inverter_pv3_power") is not None
     assert hass.states.get("sensor.deye_inverter_grid_power_l1") is None
     duplicates = {e.entity_id for e in registry.entities.values() if e.config_entry_id == entry.entry_id and e.disabled}
-    assert len(duplicates) == 113
+    expected = {f"sensor.deye_inverter_{key}" for key in duplicate_keys(entry.runtime_data.map)}
+    assert duplicates == expected
     assert all(entity_id.startswith("sensor.deye_inverter_") for entity_id in duplicates)
 
 
@@ -504,13 +526,16 @@ async def test_the_work_mode_name_is_unavailable_while_its_register_is_missing(h
 
 async def test_a_register_range_past_the_last_address_is_refused_before_the_link(hass: HomeAssistant) -> None:
     entry = await _add(hass, writes=True)
+    link = entry.runtime_data.link
+    reads = list(link.reads)
     with pytest.raises(ServiceValidationError, match="past the last address"):
         await hass.services.async_call(
             DOMAIN, "read_registers", {"address": 65530, "count": 20}, blocking=True, return_response=True
         )
     with pytest.raises(ServiceValidationError, match="past the last address"):
         await hass.services.async_call(DOMAIN, "write_register", {"address": 65535, "value": [1, 2]}, blocking=True)
-    assert entry.runtime_data.link.writes == []
+    assert link.writes == []
+    assert link.reads == reads
     result = await hass.services.async_call(
         DOMAIN, "read_registers", {"address": 65535, "count": 1}, blocking=True, return_response=True
     )

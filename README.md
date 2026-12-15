@@ -17,7 +17,8 @@ This is an independent project, not made by or affiliated with Deye.
 
 ## Features
 
-- **Live data**: grid currents, powers and load every second, grid voltages and everything else every 15 s (configurable).
+- **Live data**: grid currents and powers, load, battery SoC and power, and PV1–4 powers every second; grid voltages and
+  everything else every 15 s (configurable).
 - **Every decoded register** as a sensor: PV, battery, BMS, grid, inverter, generator, energy counters, faults.
 - **Every setting on the device page**: Time-of-Use programs, work mode, charge limits, solar sell, battery voltages and
   chemistry, generator, grid protection.
@@ -73,7 +74,7 @@ options page (the integration's **Configure** button); every inverter and batter
 
 | Section | Option | Default |
 |---|---|---|
-| Polling | Live interval (grid currents and powers, load; each change is a recorder row) | 1 s |
+| Polling | Live interval (grid currents and powers, load, battery SoC and power, PV1–4 powers; each change is a recorder row) | 1 s |
 | | Poll interval (everything else) | 15 s |
 | | Settings interval | 300 s |
 | | Values / settings go unavailable after | 120 s / 900 s |

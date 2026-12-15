@@ -409,6 +409,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator = DeyeCoordinator(hass, entry)
+
+    async def close_link() -> None:
+        await coordinator.link.close()
+
+    entry.async_on_unload(close_link)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     device_type = coordinator.data.get(r.DEVICE_TYPE_REG)
@@ -420,18 +425,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "keep writes off until the values look right", device_type, coordinator.map.name,
         )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-
-    async def close_link() -> None:
-        await coordinator.link.close()
-        _forget_link(hass, entry.entry_id)
-
-    entry.async_on_unload(close_link)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Home Assistant closes the link (close_link) only once the platforms have unloaded."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        _forget_link(hass, entry.entry_id)
+    return unloaded
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:

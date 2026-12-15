@@ -235,6 +235,11 @@ class RegistersTest(unittest.TestCase):
             p.write_frame(0, -1)
         with self.assertRaises(ValueError):
             p.write_frame(0, 0x10000)
+        for address in (-1, 0x10000):
+            with self.assertRaises(ValueError):
+                p.read_frame(address, 1)
+            with self.assertRaises(ValueError):
+                p.write_frame(address, 0)
         self.assertEqual(p.write_frame(0, 0xFFFF)[-4:-2], b"\xFF\xFF")
         self.assertEqual(p.read_frame(2, 1, slave=5)[0], 5)
         p.read_frame(0, 17, max_read=32)
@@ -255,6 +260,9 @@ class RegistersTest(unittest.TestCase):
         comp = r.BY_KEY["battery_temperature_compensation"]
         with self.assertRaises(ValueError):
             r.encode_value(soc, 65536)
+        for bad in (float("nan"), float("inf"), float("-inf")):
+            with self.assertRaises(ValueError):
+                r.encode_value(soc, bad)
         self.assertEqual(r.encode_value(soc, 65535), 0xFFFF)
         for bad in (-32769, 32768):
             with self.assertRaises(ValueError):
@@ -316,10 +324,6 @@ class RegistersTest(unittest.TestCase):
         self.assertEqual(r.ON_OFF_SWITCHES, ["solar_sell"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class SinglePhaseMapTest(unittest.TestCase):
     """The single-phase hybrid map (ha-solarman deye_hybrid), checked against the registers of issue 11."""
 
@@ -343,6 +347,7 @@ class SinglePhaseMapTest(unittest.TestCase):
             self.assertTrue(all(1 <= count <= 16 for _, count in blocks), m.name)
             self.assertEqual(len({start for start, _ in blocks}), len(blocks), m.name)
             polled = {reg for start, count in blocks for reg in range(start, start + count)}
+            self.assertEqual(sum(count for _, count in blocks), len(polled), f"{m.name}: overlapping polled registers")
             self.assertEqual(len(m.by_key), len(m.values), f"{m.name}: duplicate keys")
             for v in m.values:
                 needed = {v.reg}
@@ -399,3 +404,7 @@ class SinglePhaseMapTest(unittest.TestCase):
         self.assertIsNone(r.decode_value(self.m.by_key["total_import"], {78: 1234, 79: 1}))
         clock = {22: (26 << 8) | 11, 23: (27 << 8) | 14, 24: (5 << 8) | 9}
         self.assertEqual(r.decode_value(self.m.by_key["inverter_clock"], clock), "2026-11-27 14:05:09")
+
+
+if __name__ == "__main__":
+    unittest.main()
