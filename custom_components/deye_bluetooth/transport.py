@@ -35,6 +35,7 @@ class Link:
         self._client: BleakClient | None = None
         self._reply: asyncio.Future[str] | None = None
         self.found_console: tuple[str, str] | None = None
+        self._properties: dict[str, list[str]] = {}
 
     @property
     def connected(self) -> bool:
@@ -66,10 +67,11 @@ class Link:
         A scanned pair is probed with a short timeout, and it replaces the configured pair only once it answers.
         """
         chars = [char for service in client.services for char in service.characteristics]
+        self._properties = {char.uuid: list(char.properties) for char in chars}
         if {self._write_char.lower(), self._notify_char.lower()} <= {char.uuid for char in chars}:
             await self._handshake(client, self._write_char, self._notify_char, self._reply_timeout)
             return
-        writers = [char.uuid for char in chars if "write" in char.properties]
+        writers = [char.uuid for char in chars if {"write", "write-without-response"} & set(char.properties)]
         notifiers = [char.uuid for char in chars if "notify" in char.properties]
         probe = min(self._reply_timeout, PROBE_REPLY_TIMEOUT)
         for write_char, notify_char in product(writers, notifiers):
@@ -123,7 +125,9 @@ class Link:
         self._reply = asyncio.get_running_loop().create_future()
         self._reply.add_done_callback(lambda reply: reply.cancelled() or reply.exception())
         try:
-            await client.write_gatt_char(write_char, payload, response=True)
+            # Some loggers take write without response only: a write with response fails on them.
+            response = "write" in self._properties.get(write_char.lower(), ["write"])
+            await client.write_gatt_char(write_char, payload, response=response)
             return await asyncio.wait_for(self._reply, timeout)
         except LinkError:
             raise

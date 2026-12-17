@@ -39,9 +39,11 @@ class _FakeGatt:
     def __init__(self, chars: dict[str, list[str]], console: tuple[str, str]) -> None:
         char_objects = [SimpleNamespace(uuid=uuid, properties=props) for uuid, props in chars.items()]
         self.services = [SimpleNamespace(characteristics=char_objects)]
+        self.properties = chars
         self.console = console
         self.is_connected = True
         self.written: list[str] = []
+        self.responses: list[bool] = []
         self.notifying: dict[str, object] = {}
 
     async def start_notify(self, char: str, callback) -> None:
@@ -51,7 +53,10 @@ class _FakeGatt:
         del self.notifying[char]
 
     async def write_gatt_char(self, char: str, payload: bytes, response: bool) -> None:
+        if response and "write" not in self.properties[char]:
+            raise RuntimeError("write with response is not supported")  # as BlueZ refuses it
         self.written.append(char)
+        self.responses.append(response)
         if char == self.console[0] and self.console[1] in self.notifying:
             self.notifying[self.console[1]](None, bytearray(b"+ok=21521,21521\n"))
 
@@ -90,6 +95,25 @@ async def test_other_characteristics_are_found_by_the_handshake() -> None:
     assert list(gatt.notifying) == [notify]
     assert (link._write_char, link._notify_char) == (write, notify)
     assert link.found_console == (write, notify)
+
+
+async def test_a_console_that_takes_write_without_response_only_is_found() -> None:
+    """Some loggers have no write-with-response characteristic: the console is one write-without-response + notify."""
+    console, decoy = (f"0000{n}-0000-1000-8000-00805f9b34fb" for n in ("aaa1", "aaa2"))
+    gatt = _FakeGatt({decoy: ["write-without-response"], console: ["write-without-response", "notify"]},
+                     (console, console))
+    link = await _connect(gatt)
+    assert link.connected
+    assert link.found_console == (console, console)
+    assert gatt.written[-1] == console
+    assert gatt.responses[-1] is False
+
+
+async def test_a_write_characteristic_is_still_written_with_response() -> None:
+    write, notify = (f"0000{n}-0000-1000-8000-00805f9b34fb" for n in ("aaa1", "aaa2"))
+    gatt = _FakeGatt({write: ["write", "write-without-response"], notify: ["notify"]}, (write, notify))
+    await _connect(gatt)
+    assert gatt.responses == [True]
 
 
 async def test_a_failed_scan_leaves_the_configured_pair_alone() -> None:
