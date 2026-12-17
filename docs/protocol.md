@@ -15,6 +15,9 @@ documented by [PetePeter/deye-bluetooth](https://github.com/PetePeter/deye-bluet
 Frames are hex, slave 1, CRC-16/Modbus low byte first.
 
 - The logger takes one central at a time and stops advertising while connected.
+- Some loggers advertise no service UUID, only the name `AP_<logger serial>`. Their console is `0000fea0` (write
+  without response and notify on the same characteristic) in service `0000fee7`; the handshake reply is
+  `+ok=21510,21511`. Seen on a SUN-6K-SG06LP1-EU-BM2.
 - Reads of more than 16 registers go unanswered and drop the link.
 - One command takes about 0.3 s.
 - If a logger lacks the configured write or notify characteristic, the integration tries each write and notify pair

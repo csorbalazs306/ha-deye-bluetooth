@@ -16,6 +16,12 @@ from . import CONF_ADDRESS, CONF_PREFIX, DOMAIN
 from . import options as o
 
 SERVICE_UUID = "00000922-0000-1000-8000-00805f9b34fb"
+# Some loggers do not advertise the service UUID, only their name: AP_ and the logger serial.
+LOGGER_NAME = re.compile(r"AP_\d+")
+
+
+def _is_logger(info: BluetoothServiceInfoBleak) -> bool:
+    return SERVICE_UUID in info.service_uuids or LOGGER_NAME.fullmatch(info.name or "") is not None
 
 
 class DeyeBluetoothConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -43,7 +49,7 @@ class DeyeBluetoothConfigFlow(ConfigFlow, domain=DOMAIN):
             self._found = {
                 i.address.upper(): i.name or i.address
                 for i in async_discovered_service_info(self.hass, connectable=True)
-                if SERVICE_UUID in i.service_uuids and i.address.upper() not in current
+                if _is_logger(i) and i.address.upper() not in current
             }
         if not self._found:
             return self.async_abort(reason="no_devices_found")

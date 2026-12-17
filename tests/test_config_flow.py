@@ -237,6 +237,7 @@ async def test_bluetooth_discovery_normalises_address_and_title(hass: HomeAssist
 async def test_user_form_offers_only_unconfigured_deye_loggers(hass: HomeAssistant) -> None:
     await _add(hass)
     foreign = MagicMock(address="11:11:11:11:11:11", service_uuids=["deadbeef"])
+    foreign.name = "AP_router"
     configured = MagicMock(address=ADDRESS, service_uuids=[SERVICE_UUID])
     valid = MagicMock(address=ADDRESS_2, service_uuids=[SERVICE_UUID])
     valid.name = None
@@ -253,3 +254,16 @@ async def test_user_form_offers_only_unconfigured_deye_loggers(hass: HomeAssista
         empty = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     assert empty["type"] is FlowResultType.ABORT
     assert empty["reason"] == "no_devices_found"
+
+
+async def test_user_form_offers_a_logger_that_advertises_only_its_name(hass: HomeAssistant) -> None:
+    """Some loggers advertise no service UUID, only AP_ and the logger serial."""
+    named = MagicMock(address=ADDRESS, service_uuids=[])
+    named.name = "AP_0123456789"
+    with patch("custom_components.deye_bluetooth.config_flow.async_discovered_service_info", return_value=[named]):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"address": ADDRESS})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Deye logger AP_0123456789"
+

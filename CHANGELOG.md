@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Loggers that advertise no service UUID can be added**: some loggers advertise only their name, `AP_` and the
+  logger serial, without the service UUID `00000922`. *Add integration* aborted with "No Deye logger in Bluetooth
+  range". The setup form now also offers a logger by that name.
+- **Consoles with write without response**: on some loggers the console characteristic (e.g. `0000fea0`, write and
+  notify on the same characteristic) takes write without response only. The characteristic search now includes such
+  characteristics, and a command is written with response only where the characteristic supports it.
+
 ## 1.6.2
 
 - **No more "Future exception was never retrieved" in the log** when the Bluetooth link drops while a command is being
